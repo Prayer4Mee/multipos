@@ -295,6 +295,28 @@ function showEditOrderModal(order) {
                             </div>
                             <div class="col-md-6">
                                 <h6>Order Items</h6>
+
+                                <!-- Add Item Section -->
+                                <div class="card mb-3" id="pos_addItemCard" style="background-color: #f8f9fa;">
+                                    <div class="card-body p-2">
+                                        <div class="row g-2 align-items-center">
+                                            <div class="col-7">
+                                                <select class="form-select form-select-sm" id="pos_addMenuItemSelect">
+                                                    <option value="">-- Select an item to add --</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-3">
+                                                <input type="number" class="form-control form-control-sm" id="pos_addItemQuantity" value="1" min="1">
+                                            </div>
+                                            <div class="col-2">
+                                                <button class="btn btn-sm btn-success w-100" onclick="addItemToOrderPOS(${order.id})">
+                                                    <i class="fas fa-plus"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <div class="table-responsive">
                                     <table class="table table-sm">
                                         <thead>
@@ -303,17 +325,19 @@ function showEditOrderModal(order) {
                                                 <th>Qty</th>
                                                 <th>Price</th>
                                                 <th>Total</th>
+                                                <th>Action</th>
                                             </tr>
                                         </thead>
-                                        <tbody>
+                                        <tbody id="pos_edit_order_items_table">
                                     ${order.items ? order.items.map(item => `
-                                        <tr>
+                                        <tr data-order-item-id="${item.id}">
                                             <td>${item.item_name || item.menu_item_name || 'Unknown Item'}</td>
                                             <td>${item.quantity}</td>
                                             <td>₱${parseFloat(item.unit_price || 0).toFixed(2)}</td>
                                             <td>₱${parseFloat(item.total_price || (item.unit_price * item.quantity) || 0).toFixed(2)}</td>
+                                            <td><button class="btn btn-sm btn-danger" onclick="deleteItemFromOrderPOS(${item.id})"><i class="fas fa-trash"></i></button></td>
                                         </tr>
-                                    `).join('') : '<tr><td colspan="4" class="text-center">No items</td></tr>'}
+                                    `).join('') : '<tr><td colspan="5" class="text-center">No items</td></tr>'}
                                         </tbody>
                                     </table>
                                 </div>
@@ -347,7 +371,141 @@ function showEditOrderModal(order) {
     
     // Show modal
     $('#editOrderModal').modal('show');
+
+    // Load menu items into the select (POS modal)
+    if (typeof loadMenuItemsForSelectionPOS === 'function') {
+        loadMenuItemsForSelectionPOS();
+    }
 }
+
+// Load menu items for POS edit modal
+function loadMenuItemsForSelectionPOS() {
+    fetch('<?= base_url("restaurant/{$tenant_slug}/menu-items") ?>', {
+        method: 'POST',
+        headers: {
+            'X-CSRF-TOKEN': '<?= csrf_hash() ?>',
+            'X-Requested-With': 'XMLHttpRequest',
+            'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: new URLSearchParams({
+            '<?= csrf_token() ?>': '<?= csrf_hash() ?>'
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            const select = document.getElementById('pos_addMenuItemSelect');
+            if (!select) return;
+            select.innerHTML = '<option value="">-- Select an item to add --</option>';
+            data.items.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item.id;
+                opt.textContent = `${item.name} (₱${parseFloat(item.price).toFixed(2)})`;
+                select.appendChild(opt);
+            });
+        }
+    })
+    .catch(err => console.error('Error loading menu items for POS modal:', err));
+}
+
+// Add item to order (POS modal)
+function addItemToOrderPOS(orderId) {
+    const menuItemId = document.getElementById('pos_addMenuItemSelect')?.value;
+    const quantity = parseInt(document.getElementById('pos_addItemQuantity')?.value) || 1;
+    if (!menuItemId) {
+        showNotification('Please select an item', 'error');
+        return;
+    }
+    fetch('<?= base_url("restaurant/{$tenant_slug}/add-order-item") ?>', {
+        method: 'POST',
+        headers: {
+            'X-CSRF-TOKEN': '<?= csrf_hash() ?>',
+            'X-Requested-With': 'XMLHttpRequest',
+            'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: new URLSearchParams({
+            '<?= csrf_token() ?>': '<?= csrf_hash() ?>',
+            order_id: orderId,
+            menu_item_id: menuItemId,
+            quantity: quantity
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            showNotification('Item added successfully', 'success');
+            // Append new row to table
+            const select = document.getElementById('pos_addMenuItemSelect');
+            const selectedText = select.options[select.selectedIndex].text;
+            const [namePart] = selectedText.split(' (₱');
+            const unitPrice = parseFloat(selectedText.match(/₱([0-9.,]+)/)?.[1] || 0);
+            const tbody = document.getElementById('pos_edit_order_items_table');
+            const tr = document.createElement('tr');
+            tr.setAttribute('data-order-item-id', data.item_id);
+            tr.innerHTML = `
+                <td>${namePart}</td>
+                <td>${quantity}</td>
+                <td>₱${unitPrice.toFixed(2)}</td>
+                <td>₱${(unitPrice * quantity).toFixed(2)}</td>
+                <td><button class="btn btn-sm btn-danger" onclick="deleteItemFromOrderPOS(${data.item_id})"><i class="fas fa-trash"></i></button></td>
+            `;
+            if (tbody) {
+                // If 'No items' placeholder exists, clear it
+                if (tbody.querySelector('tr td') && tbody.querySelector('tr td').getAttribute('colspan')) {
+                    tbody.innerHTML = '';
+                }
+                tbody.appendChild(tr);
+            }
+            // Reset select
+            document.getElementById('pos_addMenuItemSelect').value = '';
+            document.getElementById('pos_addItemQuantity').value = 1;
+        } else {
+            showNotification('Error: ' + (data.error || 'Failed to add item'), 'error');
+        }
+    })
+    .catch(err => {
+        console.error('Error adding item to order (POS):', err);
+        showNotification('Error adding item: ' + err.message, 'error');
+    });
+}
+
+// Delete order item (POS modal)
+function deleteItemFromOrderPOS(orderItemId) {
+    if (!confirm('Are you sure you want to delete this item?')) return;
+
+    fetch('<?= base_url("restaurant/{$tenant_slug}/delete-order-item") ?>', {
+        method: 'POST',
+        headers: {
+            'X-CSRF-TOKEN': '<?= csrf_hash() ?>',
+            'X-Requested-With': 'XMLHttpRequest',
+            'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: new URLSearchParams({
+            '<?= csrf_token() ?>': '<?= csrf_hash() ?>',
+            order_item_id: orderItemId
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            showNotification('Item deleted successfully', 'success');
+            const row = document.querySelector(`#pos_edit_order_items_table tr[data-order-item-id="${orderItemId}"]`);
+            if (row) row.remove();
+            // If no rows left, show placeholder
+            const tbody = document.getElementById('pos_edit_order_items_table');
+            if (tbody && tbody.children.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center">No items</td></tr>';
+            }
+        } else {
+            showNotification('Error: ' + (data.error || 'Failed to delete item'), 'error');
+        }
+    })
+    .catch(err => {
+        console.error('Error deleting item from order (POS):', err);
+        showNotification('Error deleting item: ' + err.message, 'error');
+    });
+}
+
 
 function updateOrderStatus(orderId, status) {
     $.ajax({

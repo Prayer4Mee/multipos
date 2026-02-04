@@ -855,6 +855,216 @@ class Dashboard extends BaseRestaurantController
             ])->setStatusCode(500);
         }
     }
+    /**
+     * Get available menu items for adding to order (AJAX)
+     */
+    public function getMenuItems() {
+        if (!$this->request->isAJAX()) {
+            return $this->response->setJSON([
+                'error' => 'Invalid Request'
+            ])->setStatusCode(400);
+        }
+        
+        try {
+            $menuItems = $this->tenantDb->table('menu_items as mi')
+                                        ->select('mi.id, mi.name, mi.price, mc.name as category_name')
+                                        ->join('menu_categories as mc', 'mi.category_id = mc.id')
+                                        ->where('mi.tenant_id', $this->tenantId)
+                                        ->where('mi.is_available', 1)
+                                        ->orderBy('mc.display_order, mi.display_order')
+                                        ->get()
+                                        ->getResult();
+            
+            return $this->response->setJSON([
+                'success' => true,
+                'items' => $menuItems
+            ]);
+        } 
+        catch (\Exception $e) {
+            return $this->response->setJSON([
+                'error' => $e->getMessage()
+            ])->setStatusCode(500);
+        }
+    }
+
+    /**
+     * Add item to existing order via AJAX
+     */
+    public function addOrderItem() {
+        if (!$this->request->isAJAX()) {
+            return $this->response->setJSON([
+                'error' => 'Invalid request'
+            ])->setStatusCode(400);
+        }
+        
+        try {
+            $this->tenantDb->transStart();
+
+            $orderId = $this->request->getPost('order_id');
+            $menuItemId = $this->request->getPost('menu_item_id');
+            $quantity = $this->request->getPost('quantity') ?? 1;
+
+            // Get Menu Item Details
+            $menuItem = $this->tenantDb->table('menu_items')
+                                        ->where('id', $menuItemId)
+                                        ->where('tenant_id', $this->tenantId)
+                                        ->get()
+                                        ->getRow();
+            
+            if (!$menuItem) {
+                return $this->response->setJSON([
+                    'error' => 'Menu item not found!'
+                ])->setStatusCode(404);
+            }
+            
+            // Check if the item already exists
+            $existingItem = $this->tenantDb->table('order_items')
+                                            ->where('order_id', $orderId)
+                                            ->where('menu_item_id', $menuItemId)
+                                            ->get()
+                                            ->getRow();
+            
+            if ($existingItem) {
+                // Update the quantity
+                $newQuantity = $existingItem->quantity + (int)$quantity;
+                $this->tenantDb->table('order_items')
+                                ->where('id', $existingItem->id)
+                                ->update([
+                                    'quantity' => $newQuantity,
+                                    'total_price' => round($existingItem->unit_price * $newQuantity, 2)
+                                ]);
+                $itemId = $existingItem->id;
+            } else {
+                // Insert new item data
+                $itemData = [
+                    'order_id' => $orderId,
+                    'menu_item_id' => $menuItemId,
+                    'item_name' => $menuItem->name,
+                    'unit_price' => $menuItem->price,
+                    'quantity' => (int)$quantity,
+                    'total_price' => round($menuItem->price * $quantity, 2),
+                    'kitchen_status' => 'pending',
+                    'created_at' => date('Y-m-d H:i:s')
+                ];
+                $this->tenantDb->table('order_items')->insert($itemData);
+                $itemId = $this->tenantDb->insertID();
+            }
+            
+            // Update the Order Totals
+            $this->recalculateOrderTotals($orderId);
+            
+            $this->tenantDb->transComplete();
+
+            if ($this->tenantDb->transStatus() === false) {
+                throw new \Exception('Transaction Failed');
+            }
+            
+            return $this->response->setJSON([
+                'success' => true,
+                'message' => 'Item added successfully',
+                'item_id' => $itemId
+            ]);
+        }
+        catch (\Exception $e) {
+            // Prevent partial data updates
+            $this->tenantDb->transRollBack();
+            return $this->response->setJSON([
+                'error' => $e->getMessage()
+            ])->setStatusCode(500);
+        }
+    }
+
+    /**
+     * Delete item from order via AJAX
+     */
+    public function deleteOrderItem() {
+        if (!$this->request->isAJAX()) {
+            return $this->response->setJSON([
+                'error' => 'Invalid request'
+            ])->setStatusCode(400);
+        }
+
+        try {
+            $this->tenantDb->transStart();
+
+            $orderItemId = $this->request->getPost('order_item_id');
+
+            // Get the order item details before deletion
+            $orderItem = $this->tenantDb->table('order_items')
+                                        ->where('id', $orderItemId)
+                                        ->get()
+                                        ->getRow();
+            
+            if (!$orderItem) {
+                return $this->response->setJSON([
+                    'error' => 'Order item not found'
+                ])->setStatusCode(404);
+            }
+            
+            $orderId = $orderItem->order_id;
+
+            // Delete the item
+            $this->tenantDb->table('order_items')
+                            ->where('id', $orderItemId)
+                            ->delete();
+
+            // Recalculate order totals
+            $this->recalculateOrderTotals($orderId);
+            
+            $this->tenantDb->transComplete();
+
+            if ($this->tenantDb->transStatus() === false) {
+                throw new \Exception('Transaction failed');
+            }
+
+            return $this->response->setJSON([
+                'success' => true,
+                'message' => 'Item deleted successfully'
+            ]);
+        } 
+        catch (\Exception $e) {
+            // Prevent partial data updates
+            $this->tenantDb->transRollBack();
+            return $this->response->setJSON([
+                'error' => $e->getMessage()
+            ])->setStatusCode(500);
+        }
+    }
+
+    /**
+     * Helper function to recalculate order totals
+     */
+    private function recalculateOrderTotals($orderId) {
+        // Get all items for the order
+        $orderItems = $this->tenantDb->table('order_items')
+                                        ->where('order_id', $orderId)
+                                        ->get()
+                                        ->getResult();
+
+        // Calculate subtotal
+        $subtotal = 0;
+        foreach ($orderItems as $item) {
+            $subtotal += $item->total_price;
+        }
+        
+        // Get Service Charge and VAT Rates
+        $serviceChargeRate = 0.10; // 10%
+        $vatRate = 0.12; // 12%
+
+        $serviceCharge = $subtotal * $serviceChargeRate;
+        $vat = ($subtotal + $serviceCharge) * $vatRate;
+        $total = $subtotal + $serviceCharge + $vat;
+
+        // Update order totals
+        $this->tenantDb->table('orders')
+                        ->where('id', $orderId)
+                        ->update([
+                            'subtotal' => round($subtotal, 2),
+                            'service_charge' => round($serviceCharge, 2),
+                            'vat_amount' => round($vat, 2),
+                            'total_amount' => round($total, 2)
+                        ]);
+    }
 
     /**
      * Update table status via AJAX

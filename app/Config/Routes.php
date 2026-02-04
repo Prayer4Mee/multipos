@@ -101,7 +101,10 @@ $routes->group('restaurant/(:segment)', function($routes) {
     // $routes->get('order-details/(:num)', 'OrderApi::orderDetails/$1');
     $routes->get('order-api-test', 'OrderApi::test');
     // $routes->post('update-order-status', 'OrderApi::updateOrderStatus');
-    
+    // Update Order Details with new menu items or delete menu items
+    $routes->post('menu-items', 'Restaurant\Dashboard::getMenuItems');
+    $routes->post('add-order-item', 'Restaurant\Dashboard::addOrderItem');
+    $routes->post('delete-order-item', 'Restaurant\Dashboard::deleteOrderItem');
     // Payment routes
     
     // Added this:
@@ -109,7 +112,7 @@ $routes->group('restaurant/(:segment)', function($routes) {
     $routes->post('process-payment', 'Restaurant\Payment::processPayment');
     $routes->get('print-receipt/(:num)', 'Restaurant\Payment::printReceipt/$2');
      $routes->get('test-payment', function() {
-        return "✅ Routes working!";
+        return "Routes working!";
     });
     
     // New Order page

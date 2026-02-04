@@ -462,6 +462,28 @@ function showEditOrderModal(order) {
                             </div>
                             <div class="col-md-6">
                                 <h6>Order Items</h6>
+
+                                <!-- Add Item Section -->
+                                <div class="card mb-3" id="pos_addItemCard" style="background-color: #f8f9fa;">
+                                    <div class="card-body p-2">
+                                        <div class="row g-2 align-items-center">
+                                            <div class="col-7">
+                                                <select class="form-select form-select-sm" id="pos_addMenuItemSelect">
+                                                    <option value="" >-- Select an item to add --</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-3">
+                                                <input type="number" class="form-control form-control-sm" id="pos_addItemQuantity" value="1" min="1">
+                                            </div>
+                                            <div class="col-2">
+                                                <button class="btn btn-sm btn-success w-100" onclick="addItemToOrderPOS(${order.id})">
+                                                    <i class="fas fa-plus"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <div class="table-responsive">
                                     <table class="table table-sm">
                                         <thead>
@@ -470,17 +492,19 @@ function showEditOrderModal(order) {
                                                 <th>Qty</th>
                                                 <th>Price</th>
                                                 <th>Total</th>
+                                                <th>Action</th>
                                             </tr>
                                         </thead>
-                                        <tbody>
+                                        <tbody id="pos_edit_order_items_table">
                                     ${order.items ? order.items.map(item => `
-                                        <tr>
+                                        <tr data-order-item-id="${item.id}">
                                             <td>${item.item_name || item.menu_item_name || 'Unknown Item'}</td>
                                             <td>${item.quantity}</td>
                                             <td>₱${parseFloat(item.unit_price || 0).toFixed(2)}</td>
                                             <td>₱${parseFloat(item.total_price || (item.unit_price * item.quantity) || 0).toFixed(2)}</td>
+                                            <td><button class="btn btn-sm btn-danger" onclick="deleteItemFromOrderPOS(${item.id})"><i class="fas fa-trash"></i></button></td>
                                         </tr>
-                                    `).join('') : '<tr><td colspan="4" class="text-center">No items</td></tr>'}
+                                    `).join('') : '<tr><td colspan="5" class="text-center">No items</td></tr>'}
                                         </tbody>
                                     </table>
                                 </div>
@@ -514,6 +538,94 @@ function showEditOrderModal(order) {
     
     // Show modal
     $('#editOrderModal').modal('show');
+
+    // Load menu items into the select for this modal
+    if (typeof loadMenuItemsForSelectionPOS === 'function') {
+        loadMenuItemsForSelectionPOS();
+    }
+}
+// Ito siya mga boss yung pipili ka
+// POS modal: Load available menu items into select
+function loadMenuItemsForSelectionPOS() {
+    $.ajax({
+        url: '<?= base_url("restaurant/{$tenant->tenant_slug}/menu-items") ?>',
+        method: 'POST',
+        dataType: 'json',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        success: function(data) {
+            if (data.success) {
+                const select = $('#pos_addMenuItemSelect');
+                if (!select.length) return;
+                select.empty().append('<option value=""disabled selected>-- Select an item to add --</option>');
+                data.items.forEach(function(item) {
+                    select.append(`<option value="${item.id}">${item.name} (₱${parseFloat(item.price).toFixed(2)})</option>`);
+                });
+            }
+        },
+        error: function(xhr) { console.error('Error loading menu items for POS modal:', xhr); }
+    });
+}
+
+// Add item to order via AJAX (POS modal)
+function addItemToOrderPOS(orderId) {
+    const menuItemId = $('#pos_addMenuItemSelect').val();
+    const quantity = parseInt($('#pos_addItemQuantity').val()) || 1;
+    if (!menuItemId) { showNotification('Please select an item', 'error'); return; }
+
+    $.ajax({
+        url: '<?= base_url("restaurant/{$tenant->tenant_slug}/add-order-item") ?>',
+        method: 'POST',
+        dataType: 'json',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        data: { order_id: orderId, menu_item_id: menuItemId, quantity: quantity },
+        success: function(data) {
+            if (data.success) {
+                showNotification('Item added successfully', 'success');
+                const selectedText = $('#pos_addMenuItemSelect option:selected').text();
+                const namePart = selectedText.split(' (₱')[0];
+                const priceMatch = selectedText.match(/₱([0-9.,]+)/);
+                const unitPrice = priceMatch ? parseFloat(priceMatch[1].replace(/,/g, '')) : 0;
+                const tbody = $('#pos_edit_order_items_table');
+                if (tbody.find('tr td[colspan]').length) tbody.empty();
+                const tr = `<tr data-order-item-id="${data.item_id}">
+                    <td>${namePart}</td>
+                    <td>${quantity}</td>
+                    <td>₱${unitPrice.toFixed(2)}</td>
+                    <td>₱${(unitPrice * quantity).toFixed(2)}</td>
+                    <td><button class="btn btn-sm btn-danger" onclick="deleteItemFromOrderPOS(${data.item_id})"><i class="fas fa-trash"></i></button></td>
+                </tr>`;
+                tbody.append(tr);
+                $('#pos_addMenuItemSelect').val(''); $('#pos_addItemQuantity').val(1);
+            } else {
+                showNotification('Error: ' + (data.error || 'Failed to add item'), 'error');
+            }
+        },
+        error: function(xhr) { console.error('Error adding item to order (POS):', xhr); showNotification('Error adding item', 'error'); }
+    });
+}
+
+// Delete order item via AJAX (POS modal)
+function deleteItemFromOrderPOS(orderItemId) {
+    if (!confirm('Are you sure you want to delete this item?')) return;
+
+    $.ajax({
+        url: '<?= base_url("restaurant/{$tenant->tenant_slug}/delete-order-item") ?>',
+        method: 'POST',
+        dataType: 'json',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        data: { order_item_id: orderItemId },
+        success: function(data) {
+            if (data.success) {
+                showNotification('Item deleted successfully', 'success');
+                $(`#pos_edit_order_items_table tr[data-order-item-id="${orderItemId}"]`).remove();
+                const tbody = $('#pos_edit_order_items_table');
+                if (tbody.children().length === 0) tbody.html('<tr><td colspan="5" class="text-center">No items</td></tr>');
+            } else {
+                showNotification('Error: ' + (data.error || 'Failed to delete item'), 'error');
+            }
+        },
+        error: function(xhr) { console.error('Error deleting item from order (POS):', xhr); showNotification('Error deleting item', 'error'); }
+    });
 }
 
 function updateOrderStatus(orderId, status) {
