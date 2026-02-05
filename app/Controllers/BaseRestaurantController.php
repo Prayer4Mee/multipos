@@ -345,6 +345,25 @@ class BaseRestaurantController extends Controller
             return view($defaultView, $data);
         }
     }
+
+    /**
+     * Get today's revenue from paid orders
+     * ✅ FIXED: Using correct column alias and simpler date comparison
+     */
+    protected function getTodayRevenue()
+    {
+        $today = date('Y-m-d');
+        
+        $result = $this->tenantDb->table('orders')
+                                ->select('SUM(total_amount) as total_revenue')
+                                ->where('DATE(ordered_at)', $today)
+                                ->where('payment_status', 'paid')
+                                ->get()
+                                ->getRow();
+        
+        return (float)($result->total_revenue ?? 0);
+    }
+
 // Pinadagdag lang ito para ma bind yung tenant DB sa mga models
     protected function bindTenantDBToModels(): void
     {

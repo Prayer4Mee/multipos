@@ -409,4 +409,67 @@ class Payment extends BaseRestaurantController
     //     // Receipt printing implementation
     //     log_message('info', "Receipt printed for Order ID: {$orderId}, Payment ID: {$paymentId}");
     // }
+    // Orphaned Code lmao:
+    // public function completePayment()
+    // {
+    //     if (!$this->request->isAJAX()) {
+    //         return $this->response->setJSON(['error' => 'Invalid request method'])->setStatusCode(400);
+    //     }
+
+    //     $rules = [
+    //         'order_id' => 'required|integer',
+    //         'payment_method' => 'required|in_list[cash,card,digital]',
+    //         'amount_received' => 'required|decimal'
+    //     ];
+
+    //     if (!$this->validate($rules)) {
+    //         return $this->response->setJSON(['error' => $this->validator->getErrors()])->setStatusCode(400);
+    //     }
+
+    //     try {
+    //         $orderId = $this->request->getPost('order_id');
+    //         $paymentMethod = $this->request->getPost('payment_method');
+    //         $amountReceived = $this->request->getPost('amount_received');
+
+    //         // Get order details
+    //         $order = $this->tenantDb->table('orders')
+    //                               ->where('id', $orderId)
+    //                               ->where('status', 'ready')
+    //                               ->get()
+    //                               ->getRow();
+
+    //         if (!$order) {
+    //             return $this->response->setJSON(['error' => 'Order not found or not ready for payment'])->setStatusCode(404);
+    //         }
+
+    //         if ($amountReceived < $order->total_amount) {
+    //             return $this->response->setJSON(['error' => 'Amount received is less than order total'])->setStatusCode(400);
+    //         }
+
+    //         // Update order status to completed
+    //         $this->tenantDb->table('orders')
+    //                       ->where('id', $orderId)
+    //                       ->update([
+    //                           'status' => 'completed',
+    //                           'payment_method' => $paymentMethod,
+    //                           'amount_received' => $amountReceived,
+    //                           'change_amount' => $amountReceived - $order->total_amount,
+    //                           'completed_at' => date('Y-m-d H:i:s')
+    //                       ]);
+
+    //         // Update table status to available
+    //         $this->tenantDb->table('restaurant_tables')
+    //                       ->where('id', $order->table_id)
+    //                       ->update(['status' => 'available']);
+
+    //         return $this->response->setJSON([
+    //             'success' => true,
+    //             'message' => 'Payment completed successfully'
+    //         ]);
+
+    //     } catch (\Exception $e) {
+    //         log_message('error', 'Payment completion error: ' . $e->getMessage());
+    //         return $this->response->setJSON(['error' => 'Failed to complete payment'])->setStatusCode(500);
+    //     }
+    // }
 }
