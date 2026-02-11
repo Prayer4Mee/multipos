@@ -36,6 +36,12 @@ class Filters extends BaseConfig
                 'restaurant/*/update-table-status',
                 'restaurant/*/place-order',
                 'restaurant/*/current-orders',
+                // Payment
+                'restaurant/*/payment/xendit-callback',
+                'restaurant/*/payment/*',
+                'payment/xendit-callback',
+                'restaurant/*/payment/xendit-callback',
+                'restaurant/*/payment/test-webhook',
                 
             ]],
             'invalidchars',

@@ -1,8 +1,7 @@
 <?php
-// app/Filters/TenantFilter.php
 
 namespace App\Filters;
-
+// app/Filters/TenantFilter.php
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -12,57 +11,40 @@ class TenantFilter implements FilterInterface
 {
     public function before(RequestInterface $request, $arguments = null)
     {
-        $uri = $request->getUri();
-        $segments = $uri->getSegments();
-        
-        // Extract tenant slug from URL
-        // URL pattern: /restaurant/{tenant_slug}/...
-        if (isset($segments[0]) && $segments[0] === 'restaurant' && isset($segments[1])) {
-            $tenantSlug = $segments[1];
-            
-            // Load tenant from database
-            $tenantModel = new TenantModel();
-            $tenant = $tenantModel->where('tenant_slug', $tenantSlug)
-                                  ->where('status', 'active')
-                                  ->first();
-            
-            if (!$tenant) {
-                return redirect()->to('/')->with('error', 'Restaurant not found or inactive');
-            }
-            
-            // Store tenant info in session/request
-            $request->tenant = $tenant;
-            $request->tenant_id = $tenant['id'];
-            
-            // Set tenant database connection
-            $this->setTenantDatabase($tenant['id']);
-            
-            // Load tenant configuration
-            $this->loadTenantConfig($tenant);
+        $segments = $request->getUri()->getSegments();
+
+        // Only apply to /restaurant/{slug}
+        if (!isset($segments[0], $segments[1]) || $segments[0] !== 'restaurant') {
+            return;
         }
+
+        $tenantSlug = $segments[1];
+
+        $tenant = (new TenantModel())
+            ->where('tenant_slug', $tenantSlug)
+            ->where('status', 'active')
+            ->first();
+
+        if (!$tenant) {
+            return response()
+                ->setStatusCode(404)
+                ->setBody('Restaurant not found');
+        }
+
+        // Attach tenant to request (NO SESSION)
+        $request->tenant = $tenant;
+        // $request->tenantId = $tenant['id'];
+        // $request->tenantSlug = $tenant['tenant_slug'];
+    // ✅ STORE IN SESSION (not on request object)
+        session()->set([
+            'tenant_id' => $tenant['id'],
+            'tenant_slug' => $tenant['tenant_slug'],
+        ]);
+
+        log_message('info', "✓ Tenant set in session: {$tenant['tenant_slug']}");
     }
 
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)
     {
-        // Cleanup if needed
-    }
-    
-    private function setTenantDatabase($tenantId)
-    {
-        $config = config('Database');
-        $config->default['database'] = "restaurant_{$tenantId}_db";
-        
-        // Reconnect with new database
-        \Config\Database::connect($config->default, false);
-    }
-    
-    private function loadTenantConfig($tenant)
-    {
-        // Load tenant-specific configuration
-        $configFile = APPPATH . "Config/tenants/{$tenant['tenant_slug']}.php";
-        
-        if (file_exists($configFile)) {
-            require_once $configFile;
-        }
     }
 }

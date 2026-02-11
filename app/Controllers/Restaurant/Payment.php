@@ -6,6 +6,8 @@ use App\Controllers\BaseRestaurantController;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Psr\Log\LoggerInterface;
+use App\Services\Xendit\XenditWebhookHandler;
+
 class Payment extends BaseRestaurantController
 {
     protected $orderModel;
@@ -45,14 +47,6 @@ class Payment extends BaseRestaurantController
         
         return $this->response->setBody($html);
     }
-    
-    // public function __construct()
-    // {
-    //     parent::__construct();
-    //     $this->orderModel = new \App\Models\Tenant\OrderModel();
-    //     $this->orderModel->setDB($this->tenantDb);
-    // }
-
     // Remove the constructor entirely, or use this:
     public function initController(RequestInterface $request, ResponseInterface $response, LoggerInterface $logger)
     {
@@ -69,17 +63,7 @@ class Payment extends BaseRestaurantController
     public function index($orderId)
     {
         try {
-            // // URL에서 직접 orderId 추출 (라우트 매개변수 문제 해결)
-            // if (!$orderId || $orderId === $this->tenantId) {
-            //     $uri = $this->request->getUri();
-            //     $segments = $uri->getSegments();
-                
-            //     // URL: /restaurant/jollibee/payment/5
-            //     // segments: ['restaurant', 'jollibee', 'payment', '5']
-            //     if (count($segments) >= 4 && $segments[2] === 'payment') {
-            //         $orderId = $segments[3];
-            //     }
-            // }
+            // URL에서 직접 orderId 추출 (라우트 매개변수 문제 해결)
             $order = $this->tenantDb->table('orders as o')
                                     ->select('o.*, o.vat_amount,rt.table_number')
                                     ->join('restaurant_tables as rt', 'o.table_id = rt.id', 'left')
@@ -175,7 +159,10 @@ class Payment extends BaseRestaurantController
                 ->with('error', 'Failed to print receipt');
         }
     }
-    
+
+
+
+    // ADD Xendit here!
     /**
      * Process payment
      */
@@ -266,6 +253,7 @@ class Payment extends BaseRestaurantController
             return $this->jsonResponse(['error' => $e->getMessage()], 500);
         }
     }
+    
 
     /**
      * Process cash payment
@@ -400,76 +388,47 @@ class Payment extends BaseRestaurantController
 
         return $prefix . $date . $newNumber;
     }
-
+    
     /**
-     * Print receipt
+     * Xendit Webhook Callback
+     * 
+     * Route: post('payment/xendit-callback', 'Payment::xenditCallback')
      */
-    // private function printReceipt(int $orderId, int $paymentId): void
+    
+    // public function xenditCallback()
     // {
-    //     // Receipt printing implementation
-    //     log_message('info', "Receipt printed for Order ID: {$orderId}, Payment ID: {$paymentId}");
-    // }
-    // Orphaned Code lmao:
-    // public function completePayment()
-    // {
-    //     if (!$this->request->isAJAX()) {
-    //         return $this->response->setJSON(['error' => 'Invalid request method'])->setStatusCode(400);
-    //     }
-
-    //     $rules = [
-    //         'order_id' => 'required|integer',
-    //         'payment_method' => 'required|in_list[cash,card,digital]',
-    //         'amount_received' => 'required|decimal'
-    //     ];
-
-    //     if (!$this->validate($rules)) {
-    //         return $this->response->setJSON(['error' => $this->validator->getErrors()])->setStatusCode(400);
-    //     }
-
+    //     // Bypass CSRF for webhooks
+    //     $this->request->csrf_ignore = true;
+        
     //     try {
-    //         $orderId = $this->request->getPost('order_id');
-    //         $paymentMethod = $this->request->getPost('payment_method');
-    //         $amountReceived = $this->request->getPost('amount_received');
-
-    //         // Get order details
-    //         $order = $this->tenantDb->table('orders')
-    //                               ->where('id', $orderId)
-    //                               ->where('status', 'ready')
-    //                               ->get()
-    //                               ->getRow();
-
-    //         if (!$order) {
-    //             return $this->response->setJSON(['error' => 'Order not found or not ready for payment'])->setStatusCode(404);
-    //         }
-
-    //         if ($amountReceived < $order->total_amount) {
-    //             return $this->response->setJSON(['error' => 'Amount received is less than order total'])->setStatusCode(400);
-    //         }
-
-    //         // Update order status to completed
-    //         $this->tenantDb->table('orders')
-    //                       ->where('id', $orderId)
-    //                       ->update([
-    //                           'status' => 'completed',
-    //                           'payment_method' => $paymentMethod,
-    //                           'amount_received' => $amountReceived,
-    //                           'change_amount' => $amountReceived - $order->total_amount,
-    //                           'completed_at' => date('Y-m-d H:i:s')
-    //                       ]);
-
-    //         // Update table status to available
-    //         $this->tenantDb->table('restaurant_tables')
-    //                       ->where('id', $order->table_id)
-    //                       ->update(['status' => 'available']);
-
-    //         return $this->response->setJSON([
-    //             'success' => true,
-    //             'message' => 'Payment completed successfully'
-    //         ]);
-
+    //         // Get webhook payload
+    //         $payload = $this->request->getJSON(true) ?? [];
+            
+    //         // Delegate to webhook handler service
+    //         $handler = new \App\Services\Xendit\XenditWebhookHandler(
+    //             $this->tenantDb,
+    //             $this->tenantId
+    //         );
+            
+    //         $result = $handler->process($payload);
+            
+    //         // Return appropriate status code
+    //         return $this->response->setStatusCode($result['status']);
+            
     //     } catch (\Exception $e) {
-    //         log_message('error', 'Payment completion error: ' . $e->getMessage());
-    //         return $this->response->setJSON(['error' => 'Failed to complete payment'])->setStatusCode(500);
+    //         log_message('error', 'Webhook handler exception: ' . $e->getMessage());
+    //         return $this->response->setStatusCode(500);
     //     }
     // }
+    public function xenditCallback($tenantSlug)
+{
+    log_message('info', 'Xendit callback hit for tenant: ' . $tenantSlug);
+
+    return $this->response->setJSON([
+        'success' => true
+    ]);
+}
+
+    
+
 }

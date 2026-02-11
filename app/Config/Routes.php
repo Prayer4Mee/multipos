@@ -109,9 +109,15 @@ $routes->group('restaurant/(:segment)', function($routes) {
 
     // Payment routes
     // Added this:
-    $routes->get('payment/(:num)', 'Restaurant\Payment::index/$2');
+    $routes->match(['get', 'post'], 'payment/(:num)', 'Restaurant\Payment::index/$1');
     $routes->post('process-payment', 'Restaurant\Payment::processPayment');
-    $routes->get('print-receipt/(:num)', 'Restaurant\Payment::printReceipt/$2');
+    // Xendit
+    // $routes->post('payment/xendit-callback', 'Restaurant\Payment::xenditCallback');
+    $routes->post('payment/test-webhook', 'Restaurant\Payment::testWebhook');
+    $routes->get('print-receipt/(:num)', 'Restaurant\Payment::printReceipt/$1');
+    $routes->get('payment/success/(:num)', 'Restaurant\Payment::paymentSuccess/$1');
+    $routes->get('payment/failed/(:num)', 'Restaurant\Payment::paymentFailed/$1');
+
     
     
     // Auth routes
@@ -172,5 +178,13 @@ $routes->group('admin', function($routes) {
     // Trying to look for issues on the routing:
     // Conclusion after looking and debugging: the route doesn't have a problem but rather the controller 
     // method, which are the missing files and methods, probably there are 3 missing files
-    
 });
+$routes->post(
+    'restaurant/(:segment)/payment/xendit-callback',
+    'Restaurant\Payment::xenditCallback/$1'
+    );
+// GLOBAL webhook (Xendit)
+// $routes->post(
+//     'payment/xendit-callback',
+//     'Restaurant\XenditWebhook::callback'
+// );

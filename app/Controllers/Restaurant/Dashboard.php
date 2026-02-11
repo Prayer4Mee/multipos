@@ -311,5 +311,4 @@ class Dashboard extends BaseRestaurantController
         base_url("restaurant/{$this->tenantId}/reports")
         );
     }
-
 }

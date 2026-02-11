@@ -301,6 +301,7 @@ class BaseRestaurantController extends Controller
     {
         $this->data = [
             'tenant_id' => $this->tenantId,
+            'tenant_slug' => $this->tenantId,  // ← ADD THIS ONE LINE
             'tenant' => $this->tenantConfig,
             'tenant_config' => $this->tenantConfig,
             'current_user' => $this->currentUser,
