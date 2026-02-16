@@ -192,7 +192,7 @@
                                             </td>
                                             <td><?= date('H:i', strtotime($order->created_at)) ?></td>
                                             <td>
-                                                <a href="<?= base_url("restaurant/{$tenant->tenant_slug}/orders") ?>" class="btn btn-sm btn-outline-primary">
+                                                <a href="<?= base_url("restaurant/{$tenant->tenant_slug}/orders?order_id=" . $order->id) ?>" class="btn btn-sm btn-outline-primary">
                                                     <i class="fas fa-eye"></i>
                                                 </a>
                                             </td>

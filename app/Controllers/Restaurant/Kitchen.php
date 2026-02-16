@@ -14,7 +14,7 @@ class Kitchen extends BaseRestaurantController
     public function index()
     {
         try {
-            $data = [
+            $data = array_merge($this->data, [  // ← Merge with $this->data
                 'title' => 'Kitchen Display System - Jollibee',
                 'page_title' => 'Kitchen Display',
                 'tenant' => (object) [
@@ -27,7 +27,7 @@ class Kitchen extends BaseRestaurantController
                 'pending_orders' => $this->getPendingOrdersForDisplay(),
                 'stations' => [],
                 'base_url' => base_url()
-            ];
+            ]);
 
             return view('kitchen/display/index', $data);
         } catch (\Exception $e) {

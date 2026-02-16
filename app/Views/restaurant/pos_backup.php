@@ -505,7 +505,7 @@ function placeOrder() {
         items: JSON.stringify(currentOrder),
         total_amount: orderTotal,
         customer_name: $('#customerName').val() || '',
-        csrf_test_name: '<?= csrf_hash() ?>'
+        csrf_token: '<?= csrf_hash() ?>'
     };
     
     // Show loading
@@ -1050,7 +1050,7 @@ function completePayment() {
             order_id: orderId,
             payment_method: paymentMethod,
             amount_received: amountReceived,
-            csrf_test_name: '<?= csrf_hash() ?>'
+            csrf_token: '<?= csrf_hash() ?>'
         },
         dataType: 'json',
         success: function(response) {
@@ -1552,7 +1552,7 @@ function createNewOrder() {
         customer_name: customerName || '',
         items: JSON.stringify(newOrderItems),
         total_amount: parseFloat(newOrderTotal).toFixed(2),
-        csrf_test_name: '<?= csrf_hash() ?>'
+        csrf_token: '<?= csrf_hash() ?>'
     };
     
     // Send AJAX request

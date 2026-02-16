@@ -3,6 +3,9 @@
 // Sidebar Component
 // app/Views/components/sidebar.php
 // ============================================================================
+// DEBUG: Simple debug to log
+log_message('debug', 'Sidebar loaded. kitchen_orders_count = ' . ($kitchen_orders_count ?? 'NOT SET'));
+
 ?>
 <div class="col-md-3 col-lg-2 px-0">
     <div class="sidebar bg-primary">
@@ -36,7 +39,7 @@
                     <a class="nav-link <?= (uri_string() == "restaurant/{$tenant->tenant_slug}/kitchen") ? 'active' : '' ?>" 
                        href="<?= base_url("restaurant/{$tenant->tenant_slug}/kitchen") ?>">
                         <i class="fas fa-utensils"></i> Kitchen Display
-                        <span class="badge bg-warning ms-auto">8</span>
+                        <span class="badge bg-warning ms-auto"><?= $kitchen_orders_count ?? 0 ?></span>
                     </a>
                 <?php endif; ?>
                 

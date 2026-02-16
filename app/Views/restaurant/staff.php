@@ -436,7 +436,7 @@ function updateStaff() {
         salary: salary,
         address: address,
         password: password,
-        csrf_test_name: '<?= csrf_hash() ?>'
+        csrf_token: '<?= csrf_hash() ?>'
     };
     
     // Send AJAX request

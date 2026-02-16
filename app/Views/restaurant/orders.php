@@ -297,7 +297,23 @@
                             <span id="modalOrderStatus" class="badge"></span>
                         </div>
                         <div class="mb-3">
+                            <strong>Order Type:</strong> <span id="modalOrderType"></span>
+                        </div>
+                        <div class="mb-3">
+                            <strong>Status:</strong>
+                            <span id="modalOrderStatus" class="badge"></span>
+                        </div>
+                        <div class="mb-3">
+                            <strong>Payment Status:</strong> <span id="modalPaymentStatus" class="badge"></span>
+                        </div>
+                        <div class="mb-3">
                             <strong>Order Time:</strong> <span id="modalOrderTime"></span>
+                        </div>
+                        <div class="mb-3">
+                            <strong>Items:</strong> <span id="modalItemCount"></span>
+                        </div>
+                        <div class="mb-3">
+                            <strong>Total:</strong> <span id="modalTotalAmount" class="text-primary fw-bold"></span>
                         </div>
                     </div>
 
@@ -382,61 +398,280 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
+<style>
+    .highlight-order .order-card {
+        box-shadow: 0 0 20px rgba(13, 202, 240, 0.8) !important;
+        border: 2px solid #0dcaf0;
+        animation: pulse-highlight 0.6s ease-in-out;
+    }
+
+    @keyframes pulse-highlight {
+       0% {
+            box-shadow: 0 0 10px rgba(13, 202, 240, 0.6);
+        }
+        50% {
+            box-shadow: 0 0 30px rgba(13, 202, 240, 1);
+        }
+        100% {
+            box-shadow: 0 0 10px rgba(13, 202, 240, 0.6);
+        }
+    }
+</style>
 <script>
+    
 
     // Start with Persistent Master Copy
 let allOrderCards = [];
+let currentOrderId = null;
+let currentOrderItems = [];
+let allMenuItems = [];
 $(document).ready(function() {
     // Save all order cards on page load (array)
     allOrderCards = $('#orders-list-container > .col-md-6').toArray();
+    
     // Status filter handler
     $('input[name="statusFilter"]').change(function() {
         const status = $(this).val();
         filterOrders(status);
     });
-});
-
-function filterOrders(status) {
-    const container = $('#orders-list-container');
-    container.empty(); // Clear current cards
-    // const cards = $('.order-card').detach(); // Remove all cards temporarily, if not included in filter
-
-    let filtered = allOrderCards.filter(function(col){
-        const cardStatus = $(col).find('.order-card').data('status');
-        return status === 'all' || cardStatus === status;
-    })
-
-    // Optional: sort filtered cards by order ID (or created_at)
-    filtered.sort(function(a, b) {
-        const idA = $(a).find('.order-card').data('order-id');
-        const idB = $(b).find('.order-card').data('order-id');
-        return idA - idB;
-    });
-
-    // Cancelled goes last if showing all
-    if (status === 'all'){
-        filtered.sort(function(a, b){
-            const aStatus = $(a).find('.order-card').data('status');
-            const bStatus = $(b).find('.order-card').data('status');
-            if(aStatus === 'cancelled') return 1;
-            if(bStatus === 'cancelled') return -1;
-            return $(a).find('.order-card').data('order-id') - $(b).find('.order-card').data('order-id');
-        })
-    } 
-
-
-    if(status === 'all'){
-    filtered = allOrderCards.sort(function(a,b){
-        // cancelled goes last
-        if($(a).data('status') === 'cancelled') return 1;
-        if($(b).data('status') === 'cancelled') return -1;
-        return $(a).data('order-id') - $(b).data('order-id');
-        });
+    
+    // Handle order highlighting from dashboard link
+    const urlParams = new URLSearchParams(window.location.search);
+    const highlightOrderId = urlParams.get('order_id');
+    
+    if (highlightOrderId) {
+        // Scroll to the order
+        setTimeout(() => {
+            const orderCard = $(`.order-card[data-order-id="${highlightOrderId}"]`);
+            if (orderCard.length) {
+                // Add highlight effect
+                orderCard.closest('.col-md-6').addClass('highlight-order');
+                
+                // Scroll to card
+                $('html, body').animate({
+                    scrollTop: orderCard.offset().top - 100
+                }, 800);
+                
+                // Remove highlight after 3 seconds
+                setTimeout(() => {
+                    orderCard.closest('.col-md-6').removeClass('highlight-order');
+                }, 3000);
+                
+                // Optional: Open the edit modal directly
+                // openEditOrderModal(highlightOrderId, {...});
+            }
+        }, 300);
     }
+});
+// ✅ ADD THESE HELPER FUNCTIONS (before openEditOrderModal)
+function getOrderTypeDisplay(orderType) {
+    const typeConfig = {
+        'dine_in': {
+            icon: '🍽️',
+            label: 'Dine In',
+            class: 'order-type-dine_in'
+        },
+        'takeout': {
+            icon: '📦',
+            label: 'Takeout',
+            class: 'order-type-takeout'
+        },
+        'delivery': {
+            icon: '🚚',
+            label: 'Delivery',
+            class: 'order-type-delivery'
+        },
+        'drive_through': {
+            icon: '🚗',
+            label: 'Drive Through',
+            class: 'order-type-drive_through'
+        }
+    };
+    
+    const config = typeConfig[orderType] || { icon: '📋', label: orderType, class: 'order-type-dine_in' };
+    return `<span class="order-type-badge ${config.class}">${config.icon} ${config.label}</span>`;
+}
 
-    // Append the sorted/filtered cards back to container
-    // Isn't this problematic? key words: problem, errors, prone to error
-    container.empty().append(filtered);
+function getStatusBadgeClass(status) {
+    const statusColors = {
+        'pending': 'warning',
+        'preparing': 'info',
+        'ready': 'success',
+        'served': 'success',
+        'completed': 'secondary',
+        'cancelled': 'danger'
+    };
+    return statusColors[status] || 'secondary';
+}
+
+function getStatusText(status) {
+    const statusTexts = {
+        'created': 'Created',
+        'pending': 'Pending',
+        'confirmed': 'Confirmed',
+        'preparing': 'Preparing',
+        'ready': 'Ready',
+        'served': 'Served',
+        'paid': 'Paid',
+        'completed': 'Completed',
+        'cancelled': 'Cancelled'
+    };
+    return statusTexts[status] || status;
+}
+function openEditOrderModal(orderId, order) {
+    currentOrderId = orderId;
+    currentOrderItems = order.items || [];
+    
+    // Get the order type display
+    const orderTypeDisplay = getOrderTypeDisplay(order.order_type);
+    
+    // Create modal with POS-style details at top
+    const modalHtml = `
+        <div class="modal fade" id="editOrderModal" tabindex="-1">
+            <div class="modal-dialog modal-xl">
+                <div class="modal-content">
+                    <div class="modal-header bg-primary text-white">
+                        <h5 class="modal-title">Edit Order - #${order.order_number}</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    
+                    <!-- ✅ READ-ONLY ORDER DETAILS (POS-STYLE) -->
+                    <div class="modal-body border-bottom">
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <p><strong>Table:</strong> ${order.table_number ? 'Table ' + order.table_number : 'N/A'}</p>
+                                <p><strong>Customer:</strong> ${order.customer_name || 'Walk-in'}</p>
+                                <p><strong>Order Type:</strong> ${orderTypeDisplay}</p>
+                                <p><strong>Status:</strong> <span class="badge bg-${getStatusBadgeClass(order.status)}">${getStatusText(order.status)}</span></p>
+                            </div>
+                            <div class="col-md-6 text-end">
+                                <p><strong>Order Time:</strong> ${new Date(order.created_at).toLocaleString()}</p>
+                                <p><strong>Items:</strong> ${order.items ? order.items.length : 0}</p>
+                                <p><strong>Total:</strong> <span class="h5 text-primary">₱${parseFloat(order.total_amount || 0).toFixed(2)}</span></p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- ✅ EDITABLE SECTION -->
+                    <div class="modal-body">
+                        <div class="row">
+                            <!-- Left: Order Information (Editable) -->
+                            <div class="col-md-4">
+                                <h6 class="mb-3">Modify Order</h6>
+                                
+                                <!-- Order Type Selector (Editable) -->
+                                <div class="mb-2">
+                                    <label class="form-label"><strong>Order Type:</strong></label>
+                                    <select class="form-select form-select-sm" id="editOrderTypeSelect" onchange="handleOrderTypeChangeInModal(${order.id}, this.value)">
+                                        <option value="dine_in" ${order.order_type === 'dine_in' ? 'selected' : ''}>🍽️ Dine In</option>
+                                        <option value="takeout" ${order.order_type === 'takeout' ? 'selected' : ''}>📦 Takeout</option>
+                                        <option value="delivery" ${order.order_type === 'delivery' ? 'selected' : ''}>🚚 Delivery</option>
+                                        <option value="drive_through" ${order.order_type === 'drive_through' ? 'selected' : ''}>🚗 Drive Through</option>
+                                    </select>
+                                </div>
+
+                                <!-- Table Selection (Dine In Only) -->
+                                <div class="mb-3" id="table-field-edit" style="display: none;">
+                                    <label class="form-label"><strong>Table Number:</strong></label>
+                                    <select class="form-select form-select-sm" id="editTableSelect">
+                                        <option value="">-- Select a Table --</option>
+                                    </select>
+                                </div>
+                                
+                                <!-- Hidden fields for tracking -->
+                                <input type="hidden" id="currentOrderTableId" value="${order.table_id || ''}">
+                                <input type="hidden" id="originalOrderType" value="${order.order_type}">
+                                <input type="hidden" id="originalOrderStatus" value="${order.status}">
+                            </div>
+
+                            <!-- Right: Order Items -->
+                            <div class="col-md-8">
+                                <h6 class="mb-3">Manage Items</h6>
+
+                                <!-- Add Item Section -->
+                                <div class="card mb-3" id="pos_addItemCard" style="background-color: #f8f9fa;">
+                                    <div class="card-body p-2">
+                                        <div class="row g-2 align-items-center">
+                                            <div class="col-7">
+                                                <select class="form-select form-select-sm" id="pos_addMenuItemSelect">
+                                                    <option value="">- Select an item to add -</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-3">
+                                                <input type="number" class="form-control form-control-sm" id="pos_addItemQuantity" value="1" min="1">
+                                            </div>
+                                            <div class="col-2">
+                                                <button class="btn btn-sm btn-success w-100" onclick="addItemToOrderPOS(${order.id})">
+                                                    <i class="fas fa-plus"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Items Table -->
+                                <div class="table-responsive">
+                                    <table class="table table-sm">
+                                        <thead>
+                                            <tr>
+                                                <th>Item</th>
+                                                <th>Qty</th>
+                                                <th>Price</th>
+                                                <th>Total</th>
+                                                <th>Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="pos_edit_order_items_table">
+                                    ${order.items ? order.items.map(item => `
+                                        <tr data-order-item-id="${item.id}">
+                                            <td>${item.item_name || item.menu_item_name || 'Unknown Item'}</td>
+                                            <td>${item.quantity}</td>
+                                            <td>₱${parseFloat(item.unit_price || 0).toFixed(2)}</td>
+                                            <td>₱${parseFloat(item.total_price || (item.unit_price * item.quantity) || 0).toFixed(2)}</td>
+                                            <td><button class="btn btn-sm btn-danger" onclick="deleteItemFromOrderPOS(${item.id})"><i class="fas fa-trash"></i></button></td>
+                                        </tr>
+                                    `).join('') : '<tr><td colspan="5" class="text-center">No items</td></tr>'}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    // Remove existing modal if any
+    $('#editOrderModal').remove();
+    
+    // Add modal to body
+    $('body').append(modalHtml);
+    
+    // Show modal FIRST
+    const modal = new bootstrap.Modal(document.getElementById('editOrderModal'));
+    modal.show();
+    
+    // Then load menu items (after modal is shown)
+    setTimeout(() => {
+        loadMenuItemsForSelectionPOS();
+        
+        // Show table field if dine-in
+        if (order.order_type === 'dine_in') {
+            $('#table-field-edit').show();
+            loadAvailableTables();
+            if (order.table_id) {
+                setTimeout(() => {
+                    $('#editTableSelect').val(order.table_id);
+                }, 300);
+            }
+        }
+    }, 300);
 }
 // Helper function to escape HTML and prevent XSS
 function escapeHtml(text) {
@@ -760,54 +995,7 @@ function getOrderDisplayStatus(order) {
 // ========== EDIT ORDER MODAL - COMPLETE JAVASCRIPT ==========
 
 
-let currentOrderId = null;
-let currentOrderItems = [];
-let allMenuItems = [];
 
-// Initialize edit order modal
-function openEditOrderModal(orderId, order) {
-    currentOrderId = orderId;
-    currentOrderItems = order.items || [];
-    
-    // Populate order information
-    document.getElementById('modalOrderNumber').textContent = '#ORD' + orderId;
-    document.getElementById('modalTableNumber').textContent = order.table_number ? 'Table ' + order.table_number : 'N/A';
-    document.getElementById('modalCustomerName').textContent = order.customer_name || 'N/A';
-    document.getElementById('modalOrderTime').textContent = new Date(order.created_at).toLocaleString();
-    
-    // Set status badge color
-    const statusBadge = document.getElementById('modalOrderStatus');
-    const statusColors = {
-        'pending': 'bg-warning',
-        'preparing': 'bg-info',
-        'ready': 'bg-success',
-        'completed': 'bg-secondary',
-        'served': 'bg-success'
-    };
-    statusBadge.textContent = order.status.charAt(0).toUpperCase() + order.status.slice(1);
-    statusBadge.className = 'badge ' + (statusColors[order.status] || 'bg-secondary');
-    
-    // Debug: log modal open and ensure add-item controls are visible
-    console.log('openEditOrderModal called for order:', orderId, order);
-    const addCardDebug = document.getElementById('addItemCard');
-    if (addCardDebug) {
-        addCardDebug.style.display = '';
-        addCardDebug.classList.remove('d-none');
-        console.log('Add Item card is present and forced visible');
-    } else {
-        console.warn('Add Item card not found in DOM - modal may be different than expected');
-    }
-
-    // Load menu items for selection
-    loadMenuItemsForSelection();
-    
-    // Render current items
-    renderOrderItems();
-    
-    // Show modal
-    const modal = new bootstrap.Modal(document.getElementById('editOrderModal'));
-    modal.show();
-}
 
 // Load available menu items
 function loadMenuItemsForSelection() {

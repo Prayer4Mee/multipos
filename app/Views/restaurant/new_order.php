@@ -65,6 +65,18 @@
         transform: scale(1.01);
         transition: all 0.2s ease;
     }
+    /* Field state styling */
+    .field-disabled-info {
+        display: none;
+        font-size: 0.85rem;
+        color: #6c757d;
+        margin-top: 5px;
+        font-style: italic;
+    }
+    .field-disabled-info.show {
+        display: block;
+    }
+    
 </style>
 <?= $this->endSection() ?>
 
@@ -296,6 +308,11 @@ let currentCategory = "all";
 $(document).ready(function() {
     updateItemCount();
     
+    // Order Type Change Handler - added this 
+    $('#order-type').on('change', function() {
+        const orderType = $(this).val();
+        updateOrderTypeFields(orderType);
+    });
     
     // Category filter
     $('.category-btn').click(function() {
@@ -311,6 +328,35 @@ $(document).ready(function() {
         filterMenuItems(searchTerm);
     });
 });
+
+/**
+ * Update fields visibility and requirements based on order type
+ */
+function updateOrderTypeFields(orderType) {
+    const guestsField = $('#guests-field');
+    const tableField = $('#table-field');
+    const guestsInput = $('#guests-count');
+    const tableSelect = $('#table-select');
+    const tablDisabledInfo = $('#table-disabled-info');
+    
+    if (orderType === 'dine_in') {
+        // Show and enable fields for Dine In
+        guestsField.show();
+        tableField.show();
+        guestsInput.prop('disabled', false);
+        tableSelect.prop('disabled', false);
+        tablDisabledInfo.removeClass('show');
+    } else {
+        // Hide/disable fields for other order types
+        guestsField.hide();
+        tableField.hide();
+        guestsInput.prop('disabled', true);
+        tableSelect.prop('disabled', true);
+        tableSelect.val(''); // Clear selection
+        guestsInput.val('1'); // Reset to default
+        tablDisabledInfo.addClass('show');
+    }
+}
 
 function filterMenuItems(searchTerm = '') {
     $('#menu-items-table tr').each(function() {
@@ -445,6 +491,11 @@ function createOrder() {
         showNotification('Please enter customer name', 'error');
         return;
     }
+    // Validate table selection only for Dine In orders
+    if (orderType === 'dine_in' && !tableId) {
+        showNotification('Please select a table for dine-in orders', 'error');
+        return;
+    }
     if (orderItems.length === 0) {
         showNotification('Please add items to order', 'error');
         return;
@@ -465,7 +516,7 @@ function createOrder() {
 
     console.log('Sending order with:', {
         order_type: orderType,
-        table_id: tableId,
+        table_id: tableId || null, // for dine in only!
         guest_count: guestCount,
         customer_name: customerName,
         items: orderItems.length
@@ -480,7 +531,7 @@ function createOrder() {
         body: new URLSearchParams({
             '<?= csrf_token() ?>': '<?= csrf_hash() ?>',  // ← ADD THIS
             order_type: orderType,
-            table_id: tableId,
+            table_id: tableId || '',  // Empty for non-dine-in lang naman
             guest_count: guestCount,
             customer_name: customerName,
             special_instructions: '',

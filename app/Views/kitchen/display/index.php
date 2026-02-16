@@ -332,7 +332,7 @@ if (!isset($tenant)) {
             data: {
                 order_id: orderId,
                 status: status,
-                csrf_test_name: $('meta[name="csrf-token"]').attr('content')
+                csrf_token: $('meta[name="csrf-token"]').attr('content')
             },
             success: function(response) {
                 if (response.success) {

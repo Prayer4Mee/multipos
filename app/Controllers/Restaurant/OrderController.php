@@ -67,6 +67,225 @@ class OrderController extends BaseRestaurantController
             return $this->jsonResponse(['error' => $e->getMessage()], 500);
         }
     }
+    /**
+     * Update order type (Dine In, Takeout, Delivery, Drive Through)
+     */
+    public function updateOrderType()
+    {
+        if (!$this->request->isAJAX()) {
+            return $this->response->setJSON(['error' => 'Invalid request method'])->setStatusCode(400);
+        }
+        
+        try {
+            $orderId = $this->request->getPost('order_id');
+            $newOrderType = $this->request->getPost('order_type');
+            
+            // Get current order
+            $currentOrder = $this->tenantDb->table('orders')
+                                        ->where('id', $orderId)
+                                        ->get()
+                                        ->getRow();
+
+            if (!$currentOrder) {
+                return $this->response->setJSON(['error' => 'Order not found'])->setStatusCode(404);
+            }
+            // Validate order type
+            $validTypes = ['dine_in', 'takeout', 'delivery', 'drive_through'];
+            if (!in_array($newOrderType, $validTypes)) {
+                return $this->response->setJSON(['error' => 'Invalid order type'])->setStatusCode(400);
+            }
+            
+            // If changing FROM dine_in to another type, release the table
+            if ($currentOrder->order_type === 'dine_in' && $newOrderType !== 'dine_in') {
+                if ($currentOrder->table_id) {
+                    // Mark old table as available
+                    $this->tenantDb->table('restaurant_tables')
+                        ->where('id', $currentOrder->table_id)
+                        ->update(['status' => 'available']);
+                    
+                    // Remove from order_tables bridge
+                    $this->tenantDb->table('order_tables')
+                        ->where('order_id', $orderId)
+                        ->delete();
+                }
+            }
+
+            // Update ONLY the order type (table is updated separately via updateOrderTable)
+            $updated = $this->tenantDb->table('orders')
+                        ->where('id', $orderId)
+                        ->update(['order_type' => $newOrderType]);
+
+            if ($updated) {
+            log_message('info', "Order {$orderId} type updated to {$newOrderType}");
+            
+            return $this->response->setJSON([
+                'success' => true,
+                'message' => 'Order type updated successfully',
+                'order_type' => $newOrderType
+            ]);
+            } else {
+                return $this->response->setJSON(['error' => 'Failed to update order type'])->setStatusCode(500);
+            }
+            
+            
+        } catch (\Exception $e) {
+            log_message('error', 'Failed to update order table: ' . $e->getMessage());
+            return $this->response->setStatusCode(500)->setJSON([
+                'error' => 'Failed to update table',
+                'debug' => $e->getMessage()
+            ]);
+        }
+    }
+    /**
+ * Update order's table assignment (for Dine In orders)
+ */
+    public function updateOrderTable()
+    {
+        if (!$this->request->isAJAX()) {
+            return $this->response->setJSON(['error' => 'Invalid request method'])->setStatusCode(400);
+        }
+        
+        try {
+            $orderId = $this->request->getPost('order_id');
+            $newTableId = $this->request->getPost('table_id');
+            
+            // Get current order
+            $currentOrder = $this->tenantDb->table('orders')
+                                        ->where('id', $orderId)
+                                        ->get()
+                                        ->getRow();
+            
+            if (!$currentOrder) {
+                return $this->response->setJSON(['error' => 'Order not found'])->setStatusCode(404);
+            }
+            
+            // If order had a table before, mark it as available
+            if ($currentOrder->table_id) {
+                $this->tenantDb->table('restaurant_tables')
+                    ->where('id', $currentOrder->table_id)
+                    ->update(['status' => 'available']);
+                
+                // Remove from order_tables bridge
+                $this->tenantDb->table('order_tables')
+                    ->where('order_id', $orderId)
+                    ->delete();
+            }
+            
+            // Assign new table
+            $this->tenantDb->table('orders')
+                        ->where('id', $orderId)
+                        ->update(['table_id' => $newTableId]);
+        
+            // Add to order_tables bridge
+            $this->tenantDb->table('order_tables')->insert([
+                'order_id' => $orderId,
+                'table_id' => $newTableId,
+                'created_at' => date('Y-m-d H:i:s')
+            ]);
+            
+            // Mark table as occupied
+            $this->tenantDb->table('restaurant_tables')
+                ->where('id', $newTableId)
+                ->update(['status' => 'occupied']);
+            
+            log_message('info', "Order {$orderId} table updated to {$newTableId}");
+            
+            return $this->response->setJSON([
+                'success' => true,
+                'message' => 'Table updated successfully'
+            ]);
+        
+        } catch (\Exception $e) {
+            log_message('error', 'Failed to update order table: ' . $e->getMessage());
+            return $this->response->setStatusCode(500)->setJSON([
+                'error' => 'Failed to update table',
+                'debug' => $e->getMessage()
+            ]);
+        }
+    }
+
+    /**
+    * Get available tables for selection
+    */
+    public function getAvailableTables()
+    {
+        if (!$this->request->isAJAX()) {
+            return $this->response->setJSON(['error' => 'Invalid request method'])->setStatusCode(400);
+        }
+        
+        try {
+            $tables = $this->tenantDb->table('restaurant_tables')
+                ->where('status', 'available')
+                ->orderBy('table_number', 'ASC')
+                ->get()
+                ->getResult();
+            
+            return $this->response->setJSON([
+                'success' => true,
+                'tables' => $tables
+            ]);
+        } catch (\Exception $e) {
+            log_message('error', 'Failed to get available tables: ' . $e->getMessage());
+            return $this->response->setStatusCode(500)->setJSON([
+                'error' => 'Failed to load tables'
+            ]);
+        }
+    }
+    /**
+     * Clear order's table assignment (set to NULL for delivery/drive-through)
+     */
+    public function clearOrderTable()
+    {
+        if (!$this->request->isAJAX()) {
+            return $this->response->setJSON(['error' => 'Invalid request method'])->setStatusCode(400);
+        }
+        
+        try {
+            $orderId = $this->request->getPost('order_id');
+            
+            // Get current order
+            $currentOrder = $this->tenantDb->table('orders')
+                                        ->where('id', $orderId)
+                                        ->get()
+                                        ->getRow();
+            
+            if (!$currentOrder) {
+                return $this->response->setJSON(['error' => 'Order not found'])->setStatusCode(404);
+            }
+            
+            // If order has a table, release it
+            if ($currentOrder->table_id) {
+                // Mark table as available
+                $this->tenantDb->table('restaurant_tables')
+                    ->where('id', $currentOrder->table_id)
+                    ->update(['status' => 'available']);
+                
+                // Remove from order_tables bridge
+                $this->tenantDb->table('order_tables')
+                    ->where('order_id', $orderId)
+                    ->delete();
+            }
+            
+            // Set order's table to NULL
+            $this->tenantDb->table('orders')
+                        ->where('id', $orderId)
+                        ->update(['table_id' => null]);
+            
+            log_message('info', "Order {$orderId} table cleared");
+            
+            return $this->response->setJSON([
+                'success' => true,
+                'message' => 'Table cleared successfully'
+            ]);
+        
+        } catch (\Exception $e) {
+            log_message('error', 'Failed to clear order table: ' . $e->getMessage());
+            return $this->response->setStatusCode(500)->setJSON([
+                'error' => 'Failed to clear table',
+                'debug' => $e->getMessage()
+            ]);
+        }
+    }
     
     // /**
     //  * 주문 생성

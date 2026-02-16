@@ -85,6 +85,37 @@ $routes->group('restaurant/(:segment)', function($routes) {
     $routes->post('restore-table', 'Restaurant\Tables::restoreTable');
     $routes->post('update-table-status', 'Restaurant\Tables::updateTableStatus');
     
+    // Changed from :any to :num
+    // $routes->get('order-details/(:num)', 'OrderApi::orderDetails/$1');
+    $routes->get('order-api-test', 'OrderApi::test');
+
+    // $routes->post('update-order-status', 'OrderApi::updateOrderStatus');
+    // Ito yung sa POS System na makikita mo yung details! Ito rin responsible for editing!
+    // Update Order Details with new menu items or delete menu items
+    // OrderController.php route - updating current order!
+    $routes->post('menu-items', 'Restaurant\OrderController::getMenuItems');
+    $routes->post('add-order-item', 'Restaurant\OrderController::addOrderItem');
+    $routes->post('delete-order-item', 'Restaurant\OrderController::deleteOrderItem');
+    $routes->post('update-order-status', 'Restaurant\OrderController::updateOrderStatus');
+    $routes->post('update-order-type', 'Restaurant\OrderController::updateOrderType');
+    $routes->post('new-order', 'Restaurant\OrderController::createOrder/$1'); // Create Order
+    $routes->get('available-tables', 'Restaurant\OrderController::getAvailableTables');
+    $routes->post('update-order-table', 'Restaurant\OrderController::updateOrderTable');
+    $routes->post('clear-order-table', 'Restaurant\OrderController::clearOrderTable');
+    
+
+    // Payment routes
+    // Added this:
+    $routes->match(['GET', 'POST'], 'payment/(:num)', 'Restaurant\Payment::index/$2');
+    $routes->post('process-payment', 'Restaurant\Payment::processPayment');
+    $routes->get('check-payment', 'Restaurant\Payment::checkPaymentStatus');
+    // Xendit
+    // $routes->post('payment/xendit-callback', 'Restaurant\Payment::xenditCallback');
+    $routes->post('payment/test-webhook', 'Restaurant\Payment::testWebhook');
+    $routes->get('print-receipt/(:num)', 'Restaurant\Payment::printReceipt/$2');
+    $routes->get('payment/success/(:num)', 'Restaurant\Payment::paymentSuccess/$2');
+    $routes->get('payment/failed/(:num)', 'Restaurant\Payment::paymentFailed/$2');
+    
     // POS related routes
     $routes->get('pos', 'Restaurant\Pos::pos');
     $routes->get('new-order', 'Restaurant\Pos::newOrder'); // New Order page
@@ -92,34 +123,9 @@ $routes->group('restaurant/(:segment)', function($routes) {
     $routes->get('current-orders', 'Restaurant\Pos::currentOrders/$1'); // Current Orders API
     $routes->get('order-details/(:num)', 'Restaurant\Pos::orderDetails/$2'); // POS AJAX/API
     $routes->get('paid-orders', 'Restaurant\Pos::paidOrders');  // Print Receipt button
-
     
-    // Changed from :any to :num
-    // $routes->get('order-details/(:num)', 'OrderApi::orderDetails/$1');
-    $routes->get('order-api-test', 'OrderApi::test');
+     
 
-    // $routes->post('update-order-status', 'OrderApi::updateOrderStatus');
-    // Update Order Details with new menu items or delete menu items
-    // OrderController.php route
-    $routes->post('menu-items', 'Restaurant\OrderController::getMenuItems');
-    $routes->post('add-order-item', 'Restaurant\OrderController::addOrderItem');
-    $routes->post('delete-order-item', 'Restaurant\OrderController::deleteOrderItem');
-    $routes->post('update-order-status', 'Restaurant\OrderController::updateOrderStatus');
-    $routes->post('new-order', 'Restaurant\OrderController::createOrder/$1'); // Create Order
-
-    // Payment routes
-    // Added this:
-    $routes->match(['get', 'post'], 'payment/(:num)', 'Restaurant\Payment::index/$1');
-    $routes->post('process-payment', 'Restaurant\Payment::processPayment');
-    // Xendit
-    // $routes->post('payment/xendit-callback', 'Restaurant\Payment::xenditCallback');
-    $routes->post('payment/test-webhook', 'Restaurant\Payment::testWebhook');
-    $routes->get('print-receipt/(:num)', 'Restaurant\Payment::printReceipt/$1');
-    $routes->get('payment/success/(:num)', 'Restaurant\Payment::paymentSuccess/$1');
-    $routes->get('payment/failed/(:num)', 'Restaurant\Payment::paymentFailed/$1');
-
-    
-    
     // Auth routes
     $routes->get('login', 'Auth::login');
     $routes->post('login', 'Auth::attemptLogin');
@@ -179,10 +185,9 @@ $routes->group('admin', function($routes) {
     // Conclusion after looking and debugging: the route doesn't have a problem but rather the controller 
     // method, which are the missing files and methods, probably there are 3 missing files
 });
-$routes->post(
-    'restaurant/(:segment)/payment/xendit-callback',
-    'Restaurant\Payment::xenditCallback/$1'
-    );
+// Xendit test though
+$routes->post('restaurant/(:segment)/payment/xendit-callback', 
+'Restaurant\Payment::xenditCallback/$1');
 // GLOBAL webhook (Xendit)
 // $routes->post(
 //     'payment/xendit-callback',

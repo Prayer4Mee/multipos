@@ -302,10 +302,10 @@
         document.addEventListener('DOMContentLoaded', function() {
             const forms = document.querySelectorAll('form');
             forms.forEach(form => {
-                if (!form.querySelector('input[name="csrf_test_name"]')) {
+                if (!form.querySelector('input[name="csrf_token"]')) {
                     const csrfInput = document.createElement('input');
                     csrfInput.type = 'hidden';
-                    csrfInput.name = 'csrf_test_name';
+                    csrfInput.name = 'csrf_token';
                     csrfInput.value = csrfToken;
                     form.appendChild(csrfInput);
                 }

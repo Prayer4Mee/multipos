@@ -482,7 +482,10 @@ function initializeCharts() {
         paymentChart = new Chart(paymentCtx, {
             type: 'doughnut',
             data: {
-                labels: paymentData.map(p => p.payment_method.charAt(0).toUpperCase() + p.payment_method.slice(1)),
+                labels: paymentData.map(p => {
+                    const method = p.payment_method || 'unknown';
+                return method.charAt(0).toUpperCase() + method.slice(1);
+            }),
                 datasets: [{
                     data: paymentData.map(p => parseFloat(p.total_amount)),
                     backgroundColor: [

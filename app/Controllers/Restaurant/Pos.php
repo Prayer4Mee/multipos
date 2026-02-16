@@ -82,6 +82,7 @@ class Pos extends BaseRestaurantController
             $this->tenantDb->transStart();
 
             // Get form data
+            $orderType = $this->request->getPost('order_type') ?: $this->request->getGet('order_type') ?: 'dine_in';
             $tableId = $this->request->getPost('table_id') ?: $this->request->getGet('table_id');
             $customerName = $this->request->getPost('customer_name') ?: $this->request->getGet('customer_name');
             $items = $this->request->getPost('items') ?: $this->request->getGet('items');
@@ -89,6 +90,7 @@ class Pos extends BaseRestaurantController
             $serviceCharge = $this->request->getPost('service_charge') ?: $this->request->getGet('service_charge');
             $vat = $this->request->getPost('vat_amount') ?: $this->request->getGet('vat_amount');
             $total = $this->request->getPost('total_amount') ?: $this->request->getGet('total_amount');
+            $guestCount = $this->request->getPost('guest_count') ?: $this->request->getGet('guest_count') ?: 1;
             $paymentMethod = $this->request->getPost('payment_method') ?: 'cash';
             
             // Get form data v2 - getVar method
@@ -101,11 +103,13 @@ class Pos extends BaseRestaurantController
             // $total = $this->request->getVar('total_amount');
             //$paymentMethod = $this->request->getVar('payment_method');
 
+            // Debug logging
             // 디버깅을 위한 로그
             log_message('info', 'Creating order with data: ' . json_encode([
+                'order_type' => $orderType,
                 'table_id' => $tableId,
                 'customer_name' => $customerName,
-                'items' => $items,
+                'items' => is_array($items) ? count($items) : 'string',
                 'subtotal' => $subtotal,
                 'total' => $total,
                 'payment_method' => $paymentMethod
@@ -117,44 +121,49 @@ class Pos extends BaseRestaurantController
             // Create order
             $orderData = [
                 'order_number' => $orderNumber,
-                'order_type' => 'dine_in',
+                'order_type' => $orderType,  // Now uses the actual order type
                 'order_source' => 'pos',
-                'table_id' => !empty($tableId) ? $tableId : null,
+                'table_id' => !empty($tableId) ? $tableId : null, // null for non-dine in ordrs
                 'customer_name' => $customerName,
+                // 'guest_count' => (int)$guestCount,  // Add guest count
                 'subtotal' => (float)$subtotal,
                 'service_charge' => (float)$serviceCharge,
                 'vat_amount' => (float)$vat, // formerly vat but in db vat_amount
                 'total_amount' => (float)$total,
                 'status' => 'created',
-                'payment_method' => $paymentMethod,  // ✅ ADD THIS LINE
+                'payment_method' => $paymentMethod,  // ADD THIS LINE
                 'payment_status' => 'pending',
                 'ordered_at' => date('Y-m-d H:i:s'),
                 'created_at' => date('Y-m-d H:i:s')
-
             ];
-            // Safeguard: Check if table exists
-            $currentTable = $this->tenantDb->table('restaurant_tables')
-                                        ->where('id', $tableId)
-                                        ->get()
-                                        ->getRow();
-            // Added this for safeguarding multiple inserts of tables
-            if (!$currentTable) {
-                return $this->response->setJSON([
-                    'error' => 'Table not Found'
-                ])->setStatusCode(404);
-            }
-            if ($currentTable->status !== 'available') {
-                return $this->response->setJSON([
-                    'error' => 'Table is already '. $currentTable->status,
-                    'message' => 'Please select another table or update its status to available.'
-                ])->setStatusCode(400);
-            }
+            
+            // Safeguard: Check if table exists and is available (only for dine_in orders)
+            if (!empty($tableId) && $orderType === 'dine_in') {
+                $currentTable = $this->tenantDb->table('restaurant_tables')
+                                            ->where('id', $tableId)
+                                            ->get()
+                                            ->getRow();
 
+                // Added this for safeguarding multiple inserts of tables
+                if (!$currentTable) {
+                    return $this->response->setJSON([
+                        'error' => 'Table not Found'
+                    ])->setStatusCode(404);
+                }
+                if ($currentTable->status !== 'available') {
+                    return $this->response->setJSON([
+                        'error' => 'Table is already '. $currentTable->status,
+                        'message' => 'Please select another table or update its status to available.'
+                    ])->setStatusCode(400);
+                }
+            }
             // Change this to the other method
             // $orderId = $this->tenantDb->table('orders')->insert($orderData);
             // New method is this:
+            // Inserts the order
             $this->tenantDb->table('orders')->insert($orderData);
             $orderId = $this->tenantDb->insertID();
+
             // ADD THIS: Link the order to the table in the bridge table
             if (!empty($tableId)) {
                 $this->tenantDb->table('order_tables')->insert([
@@ -170,6 +179,7 @@ class Pos extends BaseRestaurantController
             // $itemsArray = json_decode($items, true);
             // To:
             $itemsArray = is_array($items) ? $items : json_decode($items, true);
+            $tableNumber = null;
             if ($itemsArray) {
                 foreach ($itemsArray as $item) {
                     $itemData = [
@@ -185,17 +195,23 @@ class Pos extends BaseRestaurantController
                 }
             }
 
-            // Get table number for kitchen orders
-            $table = $this->tenantDb->table('restaurant_tables')
+            // Get table number for kitchen orders (if applicable)
+            $tableNumber = null; // 1. initialize!
+            if (!empty($tableId)) {
+                $table = $this->tenantDb->table('restaurant_tables')
                                   ->where('id', $tableId)
                                   ->get()
                                   ->getRow();
+                
+                $tableNumber = $table ? $table->table_number : null; // 2. Store first!
+            }
 
             // Add to kitchen orders
             $kitchenOrderData = [
                 'order_id' => $orderId,
                 'order_number' => $orderNumber,
-                'table_number' => $table ? $table->table_number : null,
+                // 'order_type' => $orderType,  // Add order type for kitchen display
+                'table_number' => $tableNumber,
                 'customer_name' => $customerName,
                 'status' => 'pending',
                 'priority' => 'normal',
@@ -203,10 +219,12 @@ class Pos extends BaseRestaurantController
             ];
             $this->tenantDb->table('kitchen_orders')->insert($kitchenOrderData);
 
-            // Update table status
-            $this->tenantDb->table('restaurant_tables')
-                          ->where('id', $tableId)
-                          ->update(['status' => 'occupied']);
+            // Update table status (Now only for Dine-in)
+            if (!empty($tableId) && $orderType === 'dine_in') {
+                $this->tenantDb->table('restaurant_tables')
+                            ->where('id', $tableId)
+                            ->update(['status' => 'occupied']);
+            }
 
             $this->tenantDb->transComplete();
 
@@ -229,7 +247,8 @@ class Pos extends BaseRestaurantController
             return $this->response->setStatusCode(500)->setJSON([
                 'error' => 'Transaction failed',
                 'debug' => $e->getMessage(), // See the actual error (e.g., "Column 'X' not found")
-                'db_error' => $this->tenantDb->error() // See the specific SQL error
+                'db_error' => $this->tenantDb->error(), // See the specific SQL error
+                'trace' => $e->getTraceAsString()  // Add full trace for debugging
             ]);
         }
     }
@@ -506,6 +525,7 @@ class Pos extends BaseRestaurantController
             return $this->response->setJSON(['error' => 'Failed to load order details'])->setStatusCode(500);
         }
     }
+    
     
     /**
      * Print order to kitchen

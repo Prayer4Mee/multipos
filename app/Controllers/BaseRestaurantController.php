@@ -307,6 +307,7 @@ class BaseRestaurantController extends Controller
             'current_user' => $this->currentUser,
             'user_role' => $this->userRole,
             'base_url' => base_url("/restaurant/{$this->tenantId}"),
+            'kitchen_orders_count' => $this->getKitchenOrdersCount(),
         ];
     }
 
@@ -364,6 +365,34 @@ class BaseRestaurantController extends Controller
         
         return (float)($result->total_revenue ?? 0);
     }
+    /**
+     * Get kitchen orders count (pending, preparing, ready)
+     * Used in sidebar to show pending orders badge
+     */
+    protected function getKitchenOrdersCount()
+{
+    try {
+        // Debug: Check if tenantDb exists
+        if (!$this->tenantDb) {
+            log_message('error', 'tenantDb is NULL in getKitchenOrdersCount');
+            return 0;
+        }
+
+        $count = $this->tenantDb->table('orders')
+                            ->whereIn('status', ['pending', 'preparing', 'ready'])
+                            ->countAllResults();
+        
+        // Debug: Log the count
+        log_message('debug', "Kitchen orders count: {$count}");
+        
+        return $count;
+    } catch (\Exception $e) {
+        // Debug: Log the actual error
+        log_message('error', 'Failed to get kitchen orders count: ' . $e->getMessage());
+        log_message('error', 'Stack trace: ' . $e->getTraceAsString());
+        return 0;
+    }
+}
 
 // Pinadagdag lang ito para ma bind yung tenant DB sa mga models
     protected function bindTenantDBToModels(): void

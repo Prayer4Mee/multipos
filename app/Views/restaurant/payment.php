@@ -213,6 +213,7 @@
                                 <option value="cash">💵 Cash</option>
                                 <option value="card">💳 Card</option>
                                 <option value="gcash">📱 GCash</option>
+                                <option value="maya">🅿️🦆 PayMaya</option>
                             </select>
                         </div>
 
@@ -234,6 +235,39 @@
                             </button>
                         </div>
                     </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add this BEFORE the success modal -->
+<!-- Async Payment Modal (for GCash/PayMaya) -->
+<div class="modal fade" id="asyncPaymentModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-mobile-alt me-2"></i>Payment Pending
+                </h5>
+            </div>
+            <div class="modal-body text-center py-5">
+                <p class="mb-4">Please ask customer to complete payment</p>
+                
+                <!-- QR Code will be shown here -->
+                <div id="qrCodeContainer" class="mb-4">
+                    <img id="qrCode" src="" alt="QR Code" style="max-width: 300px;">
+                </div>
+                
+                <p class="text-muted">Waiting for payment confirmation...</p>
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-danger" id="cancelAsyncPaymentBtn">
+                        <i class="fas fa-times"></i> Cancel Payment
+                    </button>
                 </div>
             </div>
         </div>
@@ -273,7 +307,9 @@
                             <div class="row mb-3">
                                 <div class="col-6 text-start">
                                     <small class="text-muted">Discount Applied</small>
-                                    <p class="mb-0 text-warning"><strong><span id="successDiscountType">-</span> (20%)</strong></p>
+                                    <!-- <p class="mb-0 text-warning"><strong><span id="successDiscountType">-</span> (20%)</strong></p> -->
+                                    <!-- dynamic version: -->
+                                     <strong><span id="successDiscountType">-</span> <span id="successDiscountPercent"></span></strong>
                                 </div>
                                 <div class="col-6 text-start">
                                     <small class="text-muted">Discount Amount</small>
@@ -318,6 +354,7 @@ $(document).ready(function() {
     let countdownInterval;
     let voucherApplied = false;
     let voucherDiscount = 0;
+    let voucherCode = '';  // Track the voucher code
     
     // Discount types with their percentages
     const discountTypes = {
@@ -379,30 +416,56 @@ $(document).ready(function() {
         calculateChange();
     });
     
+
+    /***
+    * Do not touch
+    ***/
     // Form submission
     
     $('#paymentForm').on('submit', function(e) {
     e.preventDefault();
 
-    const finalTotal = parseFloat($('#totalAmount').val());
-    const amountReceived = parseFloat($('#amountReceived').val());
-    const paymentMethod = $('#paymentMethod').val();
-    const orderId = $('#orderId').val();
+        const paymentMethod = $('#paymentMethod').val();
+        const finalTotal = parseFloat($('#totalAmount').val());
+        const amountReceived = parseFloat($('#amountReceived').val());
+        const orderId = $('#orderId').val();
+        
+        if (!paymentMethod) {
+            showAlert('Please select a payment method', 'warning');
+            return;
+        }
+        
+        // Check if synchronous or asynchronous
+        if (paymentMethod === 'maya' || paymentMethod === 'gcash') {
+            // ✅ ASYNC: Show waiting modal instead
+            handleAsyncPayment(orderId, paymentMethod, finalTotal);
+        } else {
+            // ✅ SYNC: Use existing logic (cash/card)
+            handleSyncPayment(orderId, paymentMethod, amountReceived, finalTotal);
+        }
+    });
+
+    // NEW function for async payments
+    // NEW (CORRECT):
+function handleSyncPayment(orderId, paymentMethod, amountReceived, finalTotal) {
+    const validationErrors = [];
     
-    // Validation
     if (!paymentMethod) {
-        showAlert('Please select a payment method', 'warning');
-        return;
+        validationErrors.push('Please select a payment method');
     }
     
     if (amountReceived < finalTotal) {
-        showAlert('Amount received must be at least ₱' + finalTotal.toFixed(2), 'warning');
+        validationErrors.push('Amount received must be at least ₱' + finalTotal.toFixed(2));
+    }
+    
+    if (validationErrors.length > 0) {
+        showAlert(validationErrors.join(', '), 'warning');
         return;
     }
     
     $('button[type="submit"]').prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Processing...');
     
-    // Phase 1 gonna do it right
+    //  SYNC payment (cash/card) - immediate response
     $.ajax({
         url: '<?= base_url("restaurant/{$tenant->tenant_slug}/process-payment") ?>',
         method: 'POST',
@@ -413,28 +476,47 @@ $(document).ready(function() {
             total_amount: finalTotal,
             discount_type: currentDiscount,
             discount_amount: (parseFloat($('#originalTotal').val()) - finalTotal),
+            voucher_code: voucherCode,  //  ADD THIS
             '<?= csrf_token() ?>': '<?= csrf_hash() ?>'
         },
         dataType: 'json',
         success: function(response) {
             if (response.success) {
-                // Update modal and show success
+                // Update success modal with actual payment details
                 $('#successTotalAmount').text(finalTotal.toFixed(2));
                 $('#successAmountReceived').text(amountReceived.toFixed(2));
                 $('#successChangeAmount').text((amountReceived - finalTotal).toFixed(2));
                 $('#successPaymentMethod').text(capitalizeFirst(paymentMethod));
                 
+                // Show discount details if applied
+                if (currentDiscount !== 'none') {
+                    $('#successDiscountRow').show();
+                    $('#successDiscountType').text(
+                        currentDiscount === 'voucher' ? ('Voucher: ' + voucherCode) : (discountTypes[currentDiscount]?.label || 'Discount')
+                    );  //  Show voucher code if used
+                    $('#successDiscountAmount').text((parseFloat($('#originalTotal').val()) - finalTotal).toFixed(2));
+                    
+                    // Added this line:
+                    $('#successDiscountPercent').text(
+                        currentDiscount === 'voucher' ? '' : discountTypes[currentDiscount]?.percent + '%'
+                    );
+                } else {
+                    $('#successDiscountRow').hide();
+                }
+                
+                // Show success modal
                 const modal = new bootstrap.Modal(document.getElementById('paymentSuccessModal'), {
                     backdrop: 'static',
                     keyboard: false
                 });
                 modal.show();
-                // Phase 1: Auto-print receipt after paymentttt
-                    setTimeout(() => {
-                        window.open('<?= base_url("restaurant/{$tenant_slug}/print-receipt/") ?>/' + orderId, '_blank');
-                    }, 1500);
+                
+                // Auto-print receipt
+                setTimeout(() => {
+                    window.open('<?= base_url("restaurant/{$tenant->tenant_slug}/print-receipt/") ?>' + orderId, '_blank');
+                }, 1500);
 
-                // Countdown timer and redirect
+                // Countdown and redirect
                 let countdown = 3;
                 clearInterval(countdownInterval);
                 countdownInterval = setInterval(() => {
@@ -455,18 +537,133 @@ $(document).ready(function() {
             $('button[type="submit"]').prop('disabled', false).html('<i class="fas fa-check-circle"></i> Complete Payment');
         }
     });
-});
-    
-    // Back to POS button in modal
-    $('#backToPosBtn').on('click', function() {
-        clearInterval(countdownInterval);
-            // Also auto-print when clicking back button
-            const orderId = $('#orderId').val();
-            window.open('<?= base_url("restaurant/{$tenant_slug}/print-receipt/")  ?>' + orderId, '_blank')
-        redirectToPOS();
+}
+
+//  Also update async payments
+function handleAsyncPayment(orderId, paymentMethod, amount) {
+    $.ajax({
+        url: '<?= base_url("restaurant/{$tenant->tenant_slug}/process-payment") ?>',
+        method: 'POST',
+        data: {
+            order_id: orderId,
+            payment_method: paymentMethod,
+            amount_received: amount,
+            total_amount: amount,
+            discount_type: currentDiscount,
+            discount_amount: (parseFloat($('#originalTotal').val()) - amount),
+            voucher_code: voucherCode,  // ✅ ADD THIS
+            '<?= csrf_token() ?>': '<?= csrf_hash() ?>'
+        },
+        dataType: 'json',
+        success: function(response) {
+            if (response.success) {
+                // Show QR code modal
+                $('#qrCode').attr('src', response.qr_code || ''); 
+
+                const modalEl = document.getElementById('asyncPaymentModal');
+                const modalInstance = new bootstrap.Modal(modalEl, { backdrop: 'static', keyboard: false });
+                modalInstance.show();
+                
+                // Poll for payment confirmation
+                // pollForPaymentConfirmation(orderId);
+                paymentPollInterval = setInterval(() => pollForPaymentConfirmation(orderId), 3000);
+
+            } else {
+                showAlert('Failed to initiate payment: ' + (response.error || 'Unknown error'), 'danger');
+            }
+        },
+        error: function(xhr, status, error) {
+            showAlert('Error: ' + error, 'danger');
+        }
     });
+}
+    
+    function pollForPaymentConfirmation(orderId) {
+        $.ajax({
+            url: '<?= base_url("restaurant/{$tenant->tenant_slug}/check-payment") ?>',
+            method: 'GET',
+            data: { order_id: orderId },
+            dataType: 'json',
+            success: function(response) {
+                // Check if the order exists and status is "paid"
+                if (response.success && response.order) {
+                const paymentStatus = response.order.payment_status;
+                
+                    //  ONLY check for 'paid' in payment_status
+                    // That's the ONLY completed state for payment_status enum
+                    if (paymentStatus === 'paid') {
+                        console.log("Payment confirmed! Status:", paymentStatus);
+                        clearInterval(paymentPollInterval);
+                        $('#asyncPaymentModal').modal('hide');
+                        showPaymentSuccessModal(response.order);
+                    } else {
+                        console.log("⏳ Still waiting... Status:", paymentStatus);
+                    }
+                }
+            },
+            error: function() {
+                // setTimeout(() => pollForPaymentConfirmation(orderId, attempts + 1), 3000);
+                // do nothing, will try again next interval
+                console.log("Polling error, retrying next interval...");
+            }
+        });
+    }
 
+function showPaymentSuccessModal(order) {
+    $('#successTotalAmount').text(parseFloat(order.total_amount).toFixed(2));
+    $('#successAmountReceived').text(parseFloat(order.total_amount).toFixed(2));
+    $('#successChangeAmount').text('0.00'); 
+    $('#successPaymentMethod').text(capitalizeFirst(order.payment_method));
 
+    if (order.discount_type && order.discount_type !== 'none') {
+        $('#successDiscountRow').show();
+        $('#successDiscountType').text(
+            order.discount_type === 'voucher' ? ('Voucher: ' + order.voucher_code) : (discountTypes[order.discount_type]?.label || 'Discount')
+        );
+        $('#successDiscountAmount').text(parseFloat(order.discount_amount).toFixed(2));
+
+        // Added this line:
+        $('#successDiscountPercent').text(
+            order.discount_type === 'voucher' ? '' : discountTypes[order.discount_type]?.percent + '%'
+        );
+    } else {
+        $('#successDiscountRow').hide();
+    }
+
+    const modal = new bootstrap.Modal(document.getElementById('paymentSuccessModal'), { backdrop: 'static', keyboard: false });
+    modal.show();
+
+    setTimeout(() => {
+        window.open('<?= base_url("restaurant/{$tenant->tenant_slug}/print-receipt/") ?>/' + order.id, '_blank');
+    }, 1500);
+
+    let countdown = 3;
+    clearInterval(countdownInterval);
+    countdownInterval = setInterval(() => {
+        countdown--;
+        $('#countdownTimer').text(countdown);
+        if (countdown === 0) {
+            clearInterval(countdownInterval);
+            redirectToPOS();
+        }
+    }, 1000);
+}
+$('#cancelAsyncPaymentBtn').on('click', function() {
+    const modalEl = document.getElementById('asyncPaymentModal');
+    let modalInstance = bootstrap.Modal.getInstance(modalEl);
+
+    if (!modalInstance) {
+        // If not initialized yet, create it
+        modalInstance = new bootstrap.Modal(modalEl);
+    }
+
+    modalInstance.hide();  // close modal
+    clearInterval(paymentPollInterval); // stop polling
+    showAlert('Async payment canceled', 'warning');
+});
+    /***
+    * Do not touch
+    ***/
 function validateVoucher(code) {
     // Dummy voucher validation
     // In real app, this would call backend API
@@ -483,6 +680,7 @@ function validateVoucher(code) {
     if (discountAmount) {
         voucherDiscount = discountAmount;
         voucherApplied = true;
+        voucherCode = code.toUpperCase();  // SAVE THE CODE
         
         const originalTotal = parseFloat($('#originalTotal').val());
         const finalTotal = originalTotal - discountAmount;
@@ -502,6 +700,7 @@ function validateVoucher(code) {
     } else {
         voucherApplied = false;
         voucherDiscount = 0;
+        voucherCode = '';  // CLEAR THE CODE
         showVoucherStatus('✗ Invalid voucher code', 'danger');
         $('#discountDisplay').hide();
     }
@@ -546,7 +745,7 @@ function applyDiscount(discountType) {
 function calculateChange() {
     const totalAmount = parseFloat($('#totalAmount').val());
     const received = parseFloat($('#amountReceived').val()) || 0;
-    const change = received - totalAmount;
+    const change = Math.max(received - totalAmount, 0);
     $('#changeAmount').val(change.toFixed(2));
 }
 

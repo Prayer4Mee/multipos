@@ -9,6 +9,64 @@
         background-color: #e3f2fd;
         border-left: 4px solid #2196f3;
     }
+    /* Order Type Badge Styling */
+    .order-type-badge {
+        display: inline-block;
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-weight: 500;
+        font-size: 0.9rem;
+    }
+    .order-type-dine_in {
+        background-color: #d4edda;  /* Green */
+        color: #155724;
+    }
+    .order-type-takeout {
+        background-color: #d1ecf1;  /* Blue */
+        color: #0c5460;
+    }
+    .order-type-delivery {
+        background-color: #fff3cd;  /* Yellow */
+        color: #856404;
+    }
+    .order-type-drive_through {
+        background-color: #f8d7da;  /* Red */
+        color: #721c24;
+    }
+    .status-btn {
+    box-shadow: none !important;
+    outline: none !important;
+    
+    }
+    /* Status Button Base */
+    .status-btn {
+        box-shadow: none !important;
+        outline: none !important;
+    }
+
+    /* FILLED buttons (when active) - white text! */
+    .status-btn.btn-warning,
+    .status-btn.btn-info,
+    .status-btn.btn-success,
+    .status-btn.btn-primary {
+        color: white !important;
+        font-weight: 400;
+        border: none !important;
+    }
+
+    /* OUTLINE buttons (default) */
+    .status-btn.btn-outline-warning,
+    .status-btn.btn-outline-info,
+    .status-btn.btn-outline-success,
+    .status-btn.btn-outline-primary {
+        color: inherit;
+        font-weight: 400;
+    }
+
+    /* Selected state */
+    .status-btn.selected {
+        font-weight: 400 !important;
+    }
 </style>
 <?= $this->endSection() ?>
 
@@ -92,7 +150,7 @@
                                 <h6 class="mb-0">Paid Orders</h6>
                             </div>
                             <div class="card-body p-0">
-                                <!-- Search Box -->
+                                <!-- Search Box & Sort Box -->
                                 <div class="p-3 border-bottom">
                                     <input type="text" 
                                            id="paidOrdersSearch" 
@@ -100,7 +158,16 @@
                                            placeholder="Search order number..."
                                            onkeyup="searchPaidOrders()">
                                 </div>
-                                
+                                <!-- Sort Buttons -->
+                                <div class="btn-group btn-group-sm w-100" role="group">
+                                    <button type="button" class="btn btn-outline-success" onclick="sortPaidOrdersByDate('newest')" title="Newest first">
+                                        <i class="fas fa-arrow-down"></i> Newest
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary" onclick="sortPaidOrdersByDate('oldest')" title="Oldest first">
+                                        <i class="fas fa-arrow-up"></i> Oldest
+                                    </button>
+                                </div>
+
                                 <!-- Orders List -->
                                 <div id="paidOrdersList" style="max-height: 500px; overflow-y: auto;">
                                     <div class="text-center text-muted py-4">
@@ -139,12 +206,9 @@
 <?= $this->section('scripts') ?>
 <script>
 // POS Terminal JavaScript Functions
-let currentOrder = [];
-let orderTotal = 0;
-let newOrderItems = [];
-let newOrderTotal = 0;
+
 let selectedOrderId = null;
-let currentOrders = [];
+let currentSortOrder = 'newest'; //  Track current sort order
 
 
 $(document).ready(function() {
@@ -154,14 +218,13 @@ $(document).ready(function() {
     
     
     // Set up CSRF token for all AJAX requests BEFORE loading other scripts
-    $(document).ready(function() {
         $.ajaxSetup({
             data: {
                 '<?= csrf_token() ?>': '<?= csrf_hash() ?>'
             }
         });
         console.log('CSRF token configured for all AJAX requests');
-    });
+    
 
 
 
@@ -298,6 +361,34 @@ function getStatusText(status) {
     return statusTexts[status] || status;
 }
 
+// Format order type with icon and badge - lmao
+function getOrderTypeDisplay(orderType) {
+    const typeConfig = {
+        'dine_in': {
+            icon: '🍽️',
+            label: 'Dine In',
+            class: 'order-type-dine_in'
+        },
+        'takeout': {
+            icon: '📦',
+            label: 'Takeout',
+            class: 'order-type-takeout'
+        },
+        'delivery': {
+            icon: '🚚',
+            label: 'Delivery',
+            class: 'order-type-delivery'
+        },
+        'drive_through': {
+            icon: '🚗',
+            label: 'Drive Through',
+            class: 'order-type-drive_through'
+        }
+    };
+    
+    const config = typeConfig[orderType] || { icon: '📋', label: orderType, class: 'order-type-dine_in' };
+    return `<span class="order-type-badge ${config.class}">${config.icon} ${config.label}</span>`;
+}
 function selectOrder(orderId) {
     // Remove previous selection
     $('.order-item').removeClass('selected');
@@ -332,6 +423,9 @@ function loadOrderDetails(orderId) {
 
 function displayOrderDetails(order) {
     // Create order details modal or update existing section
+    // Get formatted order type display
+    const orderTypeDisplay = getOrderTypeDisplay(order.order_type);
+
     const orderDetailsHtml = `
         <div class="order-details-section">
                 <div class="card">
@@ -343,6 +437,7 @@ function displayOrderDetails(order) {
                         <div class="col-md-6">
                             <p><strong>Table:</strong> ${order.table_number ? 'Table ' + order.table_number : 'N/A'}</p>
                         <p><strong>Customer:</strong> ${order.customer_name || 'Walk-in'}</p>
+                        <p><strong>Order Type:</strong> ${orderTypeDisplay}</p>  <!-- Added this! -->
                             <p><strong>Status:</strong> <span class="badge ${getStatusClass(order.status)}">${getStatusText(order.status)}</span></p>
             </div>
             <div class="col-md-6">
@@ -397,6 +492,7 @@ function displayOrderDetails(order) {
     // Update the order details section
     $('#orderDetailsSection').html(orderDetailsHtml);
 }
+
 function getOrderDisplayStatus(order) {
     if (order.status === 'served' && order.payment_status === 'paid') {
         return 'Completed ✓';
@@ -444,6 +540,8 @@ function editOrder(orderId) {
 }
 
 function showEditOrderModal(order) {
+    // added this line too so edit order can still work
+    const orderTypeDisplay = getOrderTypeDisplay(order.order_type);
     const modalHtml = `
         <div class="modal fade" id="editOrderModal" tabindex="-1">
             <div class="modal-dialog modal-lg">
@@ -458,8 +556,33 @@ function showEditOrderModal(order) {
                                 <h6>Order Information</h6>
                                 <p><strong>Table:</strong> ${order.table_number ? 'Table ' + order.table_number : 'N/A'}</p>
                                 <p><strong>Customer:</strong> ${order.customer_name || 'Walk-in'}</p>
+                                
+                                <!-- Order Type Selector (Editable) -->
+                                <div class="mb-2">
+                                    <label class="form-label"><strong>Order Type:</strong></label>
+                                    <select class="form-select form-select-sm" id="editOrderTypeSelect" onchange="handleOrderTypeChangeInModal(${order.id}, this.value)">
+                                        <option value="dine_in" ${order.order_type === 'dine_in' ? 'selected' : ''}>🍽️ Dine In</option>
+                                        <option value="takeout" ${order.order_type === 'takeout' ? 'selected' : ''}>📦 Takeout</option>
+                                        <option value="delivery" ${order.order_type === 'delivery' ? 'selected' : ''}>🚚 Delivery</option>
+                                        <option value="drive_through" ${order.order_type === 'drive_through' ? 'selected' : ''}>🚗 Drive Through</option>
+                                    </select>
+                                    
+                                </div>
+
+                                <!-- Table Selection (Dine In Only) -->
+                                    <div class="mb-3" id="table-field-edit" style="display: none;">
+                                        <label class="form-label"><strong>Table Number:</strong></label>
+                                        <select class="form-select form-select-sm" id="editTableSelect">
+                                            <option value="">-- Select a Table --</option>
+                                        </select>
+                                        <div id="table-disabled-info-edit" class="field-disabled-info text-danger">
+                                            ⚠️ Table selection is only available for Dine In orders
+                                        </div>
+                                    </div>
+
                                 <p><strong>Status:</strong> <span class="badge ${getStatusClass(order.status)}">${getStatusText(order.status)}</span></p>
                             </div>
+
                             <div class="col-md-6">
                                 <h6>Order Items</h6>
 
@@ -469,7 +592,7 @@ function showEditOrderModal(order) {
                                         <div class="row g-2 align-items-center">
                                             <div class="col-7">
                                                 <select class="form-select form-select-sm" id="pos_addMenuItemSelect">
-                                                    <option value="" >-- Select an item to add --</option>
+                                                    <option value="" >- Select an item to add -</option>
                                                 </select>
                                             </div>
                                             <div class="col-3">
@@ -514,16 +637,32 @@ function showEditOrderModal(order) {
                         <div class="mt-3">
                             <h6>Update Order Status</h6>
                             <div class="btn-group" role="group">
-                                <button type="button" class="btn btn-outline-warning" onclick="updateOrderStatus(${order.id}, 'pending')">Pending</button>
-                                <button type="button" class="btn btn-outline-info" onclick="updateOrderStatus(${order.id}, 'preparing')">Preparing</button>
-                                <button type="button" class="btn btn-outline-success" onclick="updateOrderStatus(${order.id}, 'ready')">Ready</button>
-                                <button type="button" class="btn btn-outline-primary" onclick="updateOrderStatus(${order.id}, 'served')">Served</button>
+                                <button type="button" class="btn btn-outline-warning status-btn" data-status="pending" data-original-class="btn-outline-warning" onclick="selectStatusToSave('pending', this)">Pending</button>
+                                <button type="button" class="btn btn-outline-info status-btn" data-status="preparing" data-original-class="btn-outline-info" onclick="selectStatusToSave('preparing', this)">Preparing</button>
+                                <button type="button" class="btn btn-outline-success status-btn" data-status="ready" data-original-class="btn-outline-success" onclick="selectStatusToSave('ready', this)">Ready</button>
+                                <button type="button" class="btn btn-outline-primary status-btn" data-status="served" data-original-class="btn-outline-primary" onclick="selectStatusToSave('served', this)">Served</button>
                             </div>
+                            <!-- Track currently selected status (not saved yet) -->
+                            <div id="status-selection-info" class="mt-2 small text-muted" style="display: none;">
+                                ✏️ Status will be updated to: <strong id="pendingStatusDisplay"></strong><br>
+                                Click "Save Changes" to confirm
+                            </div>
+                            <!-- Hidden field to store selected status -->
+                            <input type="hidden" id="currentEditOrderStatus" value="${order.status}">
+                            <input type="hidden" id="currentOrderStatus" value="${order.status}">
+                            <!-- Store current table ID for remember feature -->
+                            <input type="hidden" id="currentOrderTableId" value="${order.table_id || ''}">
+                            <!-- Store original order values for comparison -->
+                            <input type="hidden" id="originalOrderType" value="${order.order_type}">
+                            <input type="hidden" id="originalOrderStatus" value="${order.status}">
                         </div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
                         <button type="button" class="btn btn-danger" onclick="cancelOrder(${order.id})">Cancel Order</button>
+                        <button type="button" class="btn btn-success" onclick="saveOrderChanges(${order.id})">
+                            <i class="fas fa-save"></i> Save Changes
+                        </button>
                     </div>
                 </div>
             </div>
@@ -538,6 +677,43 @@ function showEditOrderModal(order) {
     
     // Show modal
     $('#editOrderModal').modal('show');
+
+    // Fill the button for the current status on modal open
+    setTimeout(() => {
+        const currentStatus = order.status;
+        const currentStatusBtn = $(`.status-btn[data-status="${currentStatus}"]`);
+        
+        if (currentStatusBtn.length) {
+           // Remove outline from all buttons first
+            $('.status-btn').each(function() {
+                $(this).removeClass('selected');
+                $(this).removeClass('btn-warning btn-info btn-success btn-primary');
+                $(this).addClass($(this).data('original-class'));
+            });
+        
+            // Now fill ONLY the current status button
+            const filledClass = getStatusButtonClass(currentStatus);
+            const originalClass = currentStatusBtn.data('original-class');
+            
+            currentStatusBtn.removeClass(originalClass);
+            currentStatusBtn.addClass(filledClass);
+            currentStatusBtn.addClass('selected');
+
+            // Mark as selected
+            $('#currentEditOrderStatus').val(currentStatus);
+        }
+    }, 100);
+
+    // Show table field immediately if order is already dine-in
+    if (order.order_type === 'dine_in') {
+        $('#table-field-edit').show();
+        loadAvailableTables();
+        setTimeout(() => {
+            if (order.table_id) {
+                $('#editTableSelect').val(order.table_id);
+            }
+        }, 200);
+    }
 
     // Load menu items into the select for this modal
     if (typeof loadMenuItemsForSelectionPOS === 'function') {
@@ -556,7 +732,7 @@ function loadMenuItemsForSelectionPOS() {
             if (data.success) {
                 const select = $('#pos_addMenuItemSelect');
                 if (!select.length) return;
-                select.empty().append('<option value=""disabled selected>-- Select an item to add --</option>');
+                select.empty().append('<option value=""disabled selected>- Select an item to add -</option>');
                 data.items.forEach(function(item) {
                     select.append(`<option value="${item.id}">${item.name} (₱${parseFloat(item.price).toFixed(2)})</option>`);
                 });
@@ -644,8 +820,6 @@ function updateOrderStatus(orderId, status) {
             console.log('Update status response:', response);
             if (response.success) {
                 showNotification('Order status updated successfully', 'success');
-                $('#editOrderModal').modal('hide');
-                loadCurrentOrders(); // Refresh orders list
             } else {
                 showNotification('Failed to update order status: ' + (response.error || 'Unknown error'), 'error');
             }
@@ -657,11 +831,288 @@ function updateOrderStatus(orderId, status) {
         }
     });
 }
+function saveOrderChanges(orderId) {
+    // Currently, order type auto-saves via changeOrderType()
+    // This function can be expanded for other changes
+    // Get values from form elements
+    const orderType = $('#editOrderTypeSelect').val();
+    const tableId = $('#editTableSelect').val();
+    const currentTableId = $('#currentOrderTableId').val();
+    const newStatus = $('#currentEditOrderStatus').val(); // Get pending status
+    
+    // Get Original values from hidden fields (not PHP)
+    const originalOrderType = $('#originalOrderType').val();
+    const originalOrderStatus = $('#originalOrderStatus').val();
+    
+    // If dine-in, validate table selection
+    if (orderType === 'dine_in' && !tableId) {
+        if (!currentTableId && !tableId) {
+            showNotification('Please select a table for dine-in orders', 'error');
+            return;
+        }
 
+    }
+    // Create array of save operations
+    const saveOperations = [];
+
+     // Save Order type (if changed from original)
+    if (orderType !== originalOrderType) {
+        saveOperations.push(changeOrderTypePromise(orderId, orderType));
+    }
+    // Save Status (if changed from original)
+    if (newStatus && newStatus !== originalOrderStatus) {
+        saveOperations.push(updateOrderStatusPromise(orderId, newStatus));
+    }
+    // Save Table (if changed)
+    if (orderType === 'dine_in' && tableId && tableId !== currentTableId) {
+        saveOperations.push(updateOrderTablePromise(orderId, tableId));
+    }
+    // Clear table if changing FROM dine_in TO delivery/drive-through
+    if (originalOrderType === 'dine_in' && (orderType === 'delivery' || orderType === 'drive_through')) {
+        saveOperations.push(clearOrderTablePromise(orderId));
+    }
+
+    showNotification('Order changes saved successfully', 'success');
+
+    // Wait for ALL saves to finish, THEN reload
+    Promise.all(saveOperations).then(() => {
+        // Now that saves are done, reload both sides
+        return Promise.all([
+            new Promise(resolve => {
+                $.ajax({
+                    url: `<?= base_url("restaurant/{$tenant->tenant_slug}/current-orders") ?>`,
+                    method: 'GET',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    success: function(response) {
+                        if (response.success) renderCurrentOrders(response.orders);
+                        resolve();
+                    },
+                    error: function() { resolve(); }
+                });
+            }),
+            new Promise(resolve => {
+                $.ajax({
+                    url: `<?= base_url("restaurant/{$tenant->tenant_slug}/order-details") ?>/${orderId}`,
+                    method: 'GET',
+                    success: function(response) {
+                        if (response.success) displayOrderDetails(response.order);
+                        resolve();
+                    },
+                    error: function() { resolve(); }
+                });
+            })
+        ]);
+    }).then(() => {
+        // Both reloads done, now close modal
+        showNotification('Order changes saved successfully', 'success');
+        $('#editOrderModal').modal('hide');
+    });
+}
+
+//Select status and FILL the button with color and removing auto-saving
+function selectStatusToSave(status, buttonElement) {
+    // Remove selected class and filled colors from ALL buttons
+    $('.status-btn').each(function() {
+        $(this).removeClass('selected');
+        // Remove any filled classes
+        $(this).removeClass('btn-warning btn-info btn-success btn-primary btn-danger btn-secondary');
+        // Restore to outline class
+        $(this).addClass($(this).data('original-class'));
+    });
+    
+    // Fill the clicked button with colors
+    const filledClass = getStatusButtonClass(status);
+    $(buttonElement).removeClass($(buttonElement).data('original-class'));
+    $(buttonElement).addClass(filledClass);
+    $(buttonElement).addClass('selected');
+    
+    // Save the selected status to hidden field
+    $('#currentEditOrderStatus').val(status);
+    
+    // Show info
+    const statusLabel = {
+        'pending': 'Pending',
+        'preparing': 'Preparing',
+        'ready': 'Ready',
+        'served': 'Served'
+    };
+    
+    $('#pendingStatusDisplay').text(statusLabel[status] || status);
+    $('#status-selection-info').show();
+    
+    console.log('Status selected for save (not saved yet):', status);
+}
+
+// Helper to get button color for status
+function getStatusButtonClass(status) {
+    const classes = {
+        'pending': 'warning', // Filled yellow
+        'preparing': 'info', // Filled cyan
+        'ready': 'success', // Filled green
+        'served': 'primary', // Filled blue
+        'completed': 'secondary'
+    };
+    return 'btn-' + (classes[status] || 'secondary');
+}
 function cancelOrder(orderId) {
     if (confirm('Are you sure you want to cancel this order?')) {
         updateOrderStatus(orderId, 'cancelled');
     }
+}
+// Change order type
+function changeOrderType(orderId, newOrderType) {
+    $.ajax({
+        url: `<?= base_url("restaurant/{$tenant->tenant_slug}/update-order-type") ?>`,
+        method: 'POST',
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        data: {
+            order_id: orderId,
+            order_type: newOrderType
+        },
+        success: function(response) {
+            console.log('Update order type response:', response);
+            if (response.success) {
+                showNotification('Order type updated to: ' + newOrderType.replace('_', ' ').toUpperCase(), 'success');
+                // Refresh the orders list to show updated type
+                loadCurrentOrders();
+            } else {
+                showNotification('Failed to update order type: ' + (response.error || 'Unknown error'), 'error');
+                // Reset the select to previous value
+                location.reload();
+            }
+        },
+        error: function(xhr, status, error) {
+            console.error('AJAX error:', xhr, status, error);
+            showNotification('Failed to update order type: ' + error, 'error');
+            location.reload();
+        }
+    });
+}
+// Handle order type change in Edit modal
+function handleOrderTypeChangeInModal(orderId, newOrderType) {
+    const tableField = $('#table-field-edit');
+    const tableSelect = $('#editTableSelect');
+    
+    if (newOrderType === 'dine_in') {
+        // Show table field and load available tables
+        tableField.show();
+        loadAvailableTables();
+        // Pre-select the current table if order has one
+        // Set it after tables load
+        setTimeout(() => {
+            // Get current order's table from the hidden field
+            const currentOrderData = {
+                table_id: $('#currentOrderTableId').val() // We'll add this field
+            };
+            
+            if (currentOrderData.table_id) {
+                tableSelect.val(currentOrderData.table_id);
+            }
+        }, 200);
+    } 
+    else if (newOrderType === 'delivery' || newOrderType === 'drive_through') {
+        // Clear table for delivery/drive-through
+        tableField.hide();
+        tableSelect.val('');
+    } 
+    else {
+        // Hide table field
+        tableField.hide();
+        tableSelect.val(''); // Clear selection
+    }
+    
+    // Auto-save order type
+    // changeOrderType(orderId, newOrderType);
+    
+    // Just show info
+    showNotification('Order type will change to: ' + newOrderType.replace('_', ' ').toUpperCase(), 'info');
+
+}
+// Clear table assignment (set to NULL)
+function clearOrderTable(orderId) {
+    $.ajax({
+        url: `<?= base_url("restaurant/{$tenant->tenant_slug}/clear-order-table") ?>`,
+        method: 'POST',
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        data: {
+            order_id: orderId
+        },
+        success: function(response) {
+            console.log('Table cleared:', response);
+            if (response.success) {
+                console.log('Order table cleared successfully');
+            }
+        },
+        error: function(xhr, status, error) {
+            console.error('Error clearing table:', error);
+        }
+    });
+}
+
+// ✅ NEW: Load available tables for selection
+function loadAvailableTables() {
+    $.ajax({
+        url: `<?= base_url("restaurant/{$tenant->tenant_slug}/available-tables") ?>`,
+        method: 'GET',
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        success: function(response) {
+            console.log('Available tables:', response);
+            if (response.success && response.tables) {
+                const tableSelect = $('#editTableSelect');
+                tableSelect.empty();
+                tableSelect.append('<option value="">-- Select a Table --</option>');
+                
+                response.tables.forEach(function(table) {
+                    tableSelect.append(`
+                        <option value="${table.id}">
+                            ✅ Table ${table.table_number}
+                        </option>
+                    `);
+                });
+            }
+        },
+        error: function(xhr, status, error) {
+            console.error('Error loading tables:', error);
+            showNotification('Failed to load available tables', 'error');
+        }
+    });
+}
+
+// ✅ NEW: Update table for dine-in order
+function updateOrderTable(orderId, newTableId) {
+    $.ajax({
+        url: `<?= base_url("restaurant/{$tenant->tenant_slug}/update-order-table") ?>`,
+        method: 'POST',
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        data: {
+            order_id: orderId,
+            table_id: newTableId
+        },
+        success: function(response) {
+            console.log('Update table response:', response);
+            if (response.success) {
+                showNotification('Table updated successfully', 'success');
+                loadCurrentOrders(); // Refresh
+            } else {
+                showNotification('Failed to update table: ' + (response.error || 'Unknown error'), 'error');
+            }
+        },
+        error: function(xhr, status, error) {
+            console.error('AJAX error:', xhr, status, error);
+            showNotification('Failed to update table: ' + error, 'error');
+        }
+    });
 }
 
 function formatDateTime(timestamp) {
@@ -718,7 +1169,6 @@ function loadPaidOrders() {
     
     $.ajax({
         url: `<?= base_url("restaurant/{$tenant->tenant_slug}/paid-orders") ?>`,
-        
         method: 'GET',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'
@@ -727,7 +1177,9 @@ function loadPaidOrders() {
             console.log('Paid orders loaded:', response);
             if (response.success) {
                 allPaidOrders = response.orders;
-                renderPaidOrders(response.orders);
+                // ✅ Apply default sort (newest first)
+                sortPaidOrdersByDate('newest');
+                // renderPaidOrders(response.orders); //  No sorting
             } else {
                 showNotification('Failed to load paid orders', 'error');
             }
@@ -739,7 +1191,24 @@ function loadPaidOrders() {
     });
 }
 
-function renderPaidOrders(orders) {
+// Sort paid orders by payment date
+function sortPaidOrdersByDate(order) {
+    currentSortOrder = order;
+    
+    let sorted = [...allPaidOrders];
+    
+    if (order === 'newest') {
+        // Sort descending (newest first)
+        sorted.sort((a, b) => new Date(b.updated_at || b.completed_at || b.created_at) - new Date(a.updated_at || a.completed_at || a.created_at));
+    } else if (order === 'oldest') {
+        // Sort ascending (oldest first)
+        sorted.sort((a, b) => new Date(a.updated_at || a.completed_at || a.created_at) - new Date(b.updated_at || b.completed_at || b.created_at));
+    }
+    
+    renderPaidOrdersWithDates(sorted);
+}
+// Render with payment dates displayed (replace renderPaidOrders)
+function renderPaidOrdersWithDates(orders) {
     const container = $('#paidOrdersList');
     container.empty();
     
@@ -753,24 +1222,37 @@ function renderPaidOrders(orders) {
         return;
     }
     
-    const html = orders.map(order => `
-        <div class="order-item p-3 border-bottom" 
-             data-order-id="${order.id}" 
-             onclick="selectPaidOrder(${order.id})" 
-             style="cursor: pointer;">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
-                    <h6 class="mb-1">#${escapeHtml(order.order_number)}</h6>
-                    <p class="mb-1 text-muted small">Table ${escapeHtml(order.table_number)}</p>
-                    <p class="mb-0 text-muted small">${order.items ? order.items.length : 0} items</p>
-                </div>
-                <div class="text-end">
-                    <span class="badge bg-success mb-1">Paid</span>
-                    <p class="mb-0 text-primary fw-bold">₱${parseFloat(order.total_amount || 0).toFixed(2)}</p>
+    const html = orders.map(order => {
+        const paymentDate = order.updated_at || order.completed_at || order.created_at;
+        const dateDisplay = new Date(paymentDate).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+        
+        return `
+            <div class="order-item p-3 border-bottom" 
+                 data-order-id="${order.id}" 
+                 onclick="selectPaidOrder(${order.id})" 
+                 style="cursor: pointer;">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="mb-1">#${escapeHtml(order.order_number)}</h6>
+                        <p class="mb-1 text-muted small">
+                            <i class="fas fa-calendar-alt"></i> ${dateDisplay}
+                        </p>
+                        <p class="mb-0 text-muted small">Table ${escapeHtml(order.table_number || 'N/A')}</p>
+                    </div>
+                    <div class="text-end">
+                        <span class="badge bg-success mb-1">Paid</span>
+                        <p class="mb-0 text-primary fw-bold">₱${parseFloat(order.total_amount || 0).toFixed(2)}</p>
+                    </div>
                 </div>
             </div>
-        </div>
-    `).join('');
+        `;
+    }).join('');
     
     container.html(html);
 }
@@ -877,7 +1359,8 @@ function searchPaidOrders() {
     const searchTerm = $('#paidOrdersSearch').val().toLowerCase().trim();
     
     if (searchTerm === '') {
-        renderPaidOrders(allPaidOrders);
+        // Re-apply current sort order when clearing search
+        sortPaidOrdersByDate(currentSortOrder);
         return;
     }
     
@@ -910,6 +1393,13 @@ function searchPaidOrders() {
         
         return order.searchMatch.length > 0;
     });
+
+    // Apply current sort order to filtered results
+    if (currentSortOrder === 'oldest') {
+        filtered.sort((a, b) => new Date(a.updated_at || a.completed_at || a.created_at) - new Date(b.updated_at || b.completed_at || b.created_at));
+    } else {
+        filtered.sort((a, b) => new Date(b.updated_at || b.completed_at || b.created_at) - new Date(a.updated_at || a.completed_at || a.created_at));
+    }
     
     renderPaidOrdersWithMatch(filtered);
 }
@@ -956,6 +1446,57 @@ function renderPaidOrdersWithMatch(orders) {
     
     container.html(html);
 }
+// ✅ Convert save functions to return Promises
+function changeOrderTypePromise(orderId, newOrderType) {
+    return new Promise((resolve) => {
+        $.ajax({
+            url: `<?= base_url("restaurant/{$tenant->tenant_slug}/update-order-type") ?>`,
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
+            data: { order_id: orderId, order_type: newOrderType },
+            success: function(response) { resolve(); },
+            error: function() { resolve(); }
+        });
+    });
+}
 
+function updateOrderStatusPromise(orderId, status) {
+    return new Promise((resolve) => {
+        $.ajax({
+            url: `<?= base_url("restaurant/{$tenant->tenant_slug}/update-order-status") ?>`,
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
+            data: { order_id: orderId, status: status },
+            success: function(response) { resolve(); },
+            error: function() { resolve(); }
+        });
+    });
+}
+
+function updateOrderTablePromise(orderId, newTableId) {
+    return new Promise((resolve) => {
+        $.ajax({
+            url: `<?= base_url("restaurant/{$tenant->tenant_slug}/update-order-table") ?>`,
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
+            data: { order_id: orderId, table_id: newTableId },
+            success: function(response) { resolve(); },
+            error: function() { resolve(); }
+        });
+    });
+}
+
+function clearOrderTablePromise(orderId) {
+    return new Promise((resolve) => {
+        $.ajax({
+            url: `<?= base_url("restaurant/{$tenant->tenant_slug}/clear-order-table") ?>`,
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
+            data: { order_id: orderId },
+            success: function(response) { resolve(); },
+            error: function() { resolve(); }
+        });
+    });
+}
 </script>
 <?= $this->endSection() ?>

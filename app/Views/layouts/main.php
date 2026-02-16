@@ -114,7 +114,7 @@
         <div class="row">
             <!-- Sidebar -->
             <?php if (!isset($hide_sidebar)): ?>
-                <?= $this->include('components/sidebar') ?>
+               <?= $this->include('components/sidebar', $this->data) ?>
             <?php endif; ?>
             
             <!-- Content Area -->

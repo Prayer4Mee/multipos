@@ -18,7 +18,25 @@ class App extends BaseConfig
      */
     public string $baseURL = '';
     
+    // public function __construct()
+    // {
+    //     $protocol = 'http://';
+    //     $host = $_SERVER['HTTP_HOST'] ?? 'localhost';  // Gets actual domain from request
+        
+    //     // Detect if HTTPS
+    //     if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+    //         $protocol = 'https://';
+    //     }
+        
+    //     $this->baseURL = $protocol . $host . '/';
+    // }
+    // public $baseURL;
 
+    public function __construct()
+    {
+        // Use ngrok if it exists, otherwise use local
+        $this->baseURL = getenv('APP_BASEURL_NGROK') ?: getenv('APP_BASEURL_LOCAL');
+    }
     /**
      * Allowed Hostnames in the Site URL other than the hostname in the baseURL.
      * If you want to accept multiple Hostnames, set this.
@@ -158,7 +176,7 @@ class App extends BaseConfig
      * secure, the user will be redirected to a secure version of the page
      * and the HTTP Strict Transport Security (HSTS) header will be set.
      */
-    public bool $forceGlobalSecureRequests = false;
+    public bool $forceGlobalSecureRequests = true;
 
     /**
      * --------------------------------------------------------------------------
@@ -181,7 +199,9 @@ class App extends BaseConfig
      *
      * @var array<string, string>
      */
-    public array $proxyIPs = [];
+    public array $proxyIPs = [
+        '*' => 'X-Forwarded-For',
+    ];
 
     /**
      * --------------------------------------------------------------------------
