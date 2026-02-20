@@ -28,7 +28,7 @@ class Settings extends BaseRestaurantController
             'settings' => (object) $settingsData // Converts the array directly to an object on the fly
             // 'settings' => $this->getSettings() // Load all settings as key-value
         ];
-        return view('restaurant/settings', $data);
+        return $this->loadTenantView('restaurant/settings', $data);
     }
     /**
      * Save your settings whenever you edit 

@@ -147,22 +147,28 @@
                     <h5 class="card-title mb-0">Top Selling Items</h5>
                 </div>
                 <div class="card-body">
-                    <div class="list-group list-group-flush">
+                    <div class="list-group list-group-flush" id="topItemsList">
                         <?php if (!empty($popular_items)): ?>
-                            <?php foreach ($popular_items as $item): ?>
-                            <div class="list-group-item d-flex justify-content-between align-items-center">
-                                <div>
+                            <?php foreach ($popular_items as $index => $item): ?>
+                            <div class="list-group-item d-flex justify-content-between align-items-center top-item-row <?= $index >= 5 ? 'd-none' : '' ?>"><div>
                                     <strong><?= $item->name ?></strong>
-                                    
                                     <br>
                                     <small class="text-muted">₱<?= number_format($item->price, 2) ?></small>
                                 </div>
                                 <span class="badge bg-primary rounded-pill"><?= $item->orders_count ?> sold</span>
                             </div>
-                        <?php endforeach; ?>
+                            <?php endforeach; ?>
+
+                            <?php if (count($popular_items) > 5): ?>
+                            <div class="list-group-item text-center p-1">
+                                <button class="btn btn-sm btn-primary px-4 rounded-pill" onclick="toggleRows('topItemsList', '.top-item-row', 5, 10, this)">
+                                    Show More <i class="fas fa-chevron-down ms-1"></i>
+                                </button>
+                            </div>
+                            <?php endif; ?>
                         <?php else: ?>
-        <div class="list-group-item">No data available for this month.</div>
-    <?php endif; ?>
+                            <div class="list-group-item">No data available for this month.</div>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
@@ -195,18 +201,25 @@
                             </thead>
                             <!-- Add your php code here -->
                             <tbody>
-                                <?php if (!empty($hourly_sales)):?>
-                                    <?php foreach ($hourly_sales as $hour_data): ?>
-                                        <tr>
+                                <?php if (!empty($hourly_sales)): ?>
+                                    <?php foreach ($hourly_sales as $index => $hour_data): ?>
+                                        <tr class="hourly-row <?= $index >= 5 ? 'd-none' : '' ?>">
                                             <td><?= str_pad($hour_data->hour, 2, '0', STR_PAD_LEFT) ?>:00 - <?= str_pad($hour_data->hour, 2, '0', STR_PAD_LEFT) ?>:59</td>
                                             <td><?= $hour_data->total_orders ?? 0 ?></td>
                                             <td>₱<?= number_format($hour_data->total_sales ?? 0, 2) ?></td>
                                         </tr>
                                     <?php endforeach; ?>
-                                <?php else: ?>
-                                    <tr>
-                                        <td colspan="3">No hourly sales data available for today.</td>
+                                    <?php if (count($hourly_sales) > 5): ?>
+                                    <tr id="hourlyToggleRow">
+                                        <td colspan="3" class="text-center p-1">
+                                            <button class="btn btn-sm btn-primary px-4 rounded-pill" onclick="toggleRows(null, '.hourly-row', 5, 8, this)">
+                                                Show More <i class="fas fa-chevron-down ms-1"></i>
+                                            </button>
+                                        </td>
                                     </tr>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <tr><td colspan="3">No hourly sales data available for today.</td></tr>
                                 <?php endif; ?>
                             </tbody>
                         </table>
@@ -259,16 +272,16 @@
                             <!-- Input your php code here -->
                             <tbody>
                                 <?php if (!empty($recent_orders)): ?>
-                                    <?php foreach ($recent_orders as $order): ?>
+                                    <?php foreach ($recent_orders as $index => $order): ?>
                                         <?php 
                                             $badgeClass = match($order->status) {
                                                 'completed' => 'bg-success',
-                                                'pending' => 'bg-warning',
+                                                'pending'   => 'bg-warning',
                                                 'cancelled' => 'bg-danger',
-                                                default => 'bg-secondary'
+                                                default     => 'bg-secondary'
                                             };
                                         ?>
-                                        <tr>
+                                        <tr class="order-row <?= $index >= 5 ? 'd-none' : '' ?>">
                                             <td>#<?= $order->id ?></td>
                                             <td>Table <?= $order->table_number ?? 'N/A' ?></td>
                                             <td><?= $order->items ?? 'N/A' ?></td>
@@ -279,9 +292,16 @@
                                         </tr>
                                     <?php endforeach; ?>
                                 <?php else: ?>
-                                        <tr>
-                                            <td colspan="6" class="text-center">No recent orders found.</td>
-                                        </tr>
+                                    <tr><td colspan="6" class="text-center">No recent orders found.</td></tr>
+                                <?php endif; ?>
+                                <?php if (count($recent_orders) > 5): ?>
+                                    <tr id="ordersToggleRow">
+                                        <td colspan="7" class="text-center p-2">
+                                            <button class="btn btn-sm btn-primary px-4 rounded-pill" onclick="toggleRows(null, '.order-row', 5, 10, this)">
+                                                Show More <i class="fas fa-chevron-down ms-1"></i>
+                                            </button>
+                                        </td>
+                                    </tr>
                                 <?php endif; ?>
                             </tbody>
                         </table>
@@ -300,311 +320,15 @@ End: Recent Orders
 <?= $this->section('scripts') ?>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-let salesChart, paymentChart;
-
-// Helper function to detect which preset a date range matches
-function detectPreset(fromDate, toDate) {
-    if (fromDate === toDate) {
-        const today = formatDateISO(new Date());
-        if (fromDate === today) return 'today';
-        
-        const yesterday = new Date();
-        yesterday.setDate(yesterday.getDate() - 1);
-        const yesterdayStr = formatDateISO(yesterday);
-        if (fromDate === yesterdayStr) return 'yesterday';
-    }
-    return 'custom';
-}
-
-// Global date formatting function
-function formatDateISO(d) {
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-}
-
-// Global preset dates function
-function getPresetDates(preset) {
-    const today = new Date();
-    
-    switch(preset) {
-        case 'today': {
-            const dateStr = formatDateISO(today);
-            return { from: dateStr, to: dateStr };
-        }
-        case 'yesterday': {
-            const yesterday = new Date(today);
-            yesterday.setDate(today.getDate() - 1);
-            const dateStr = formatDateISO(yesterday);
-            return { from: dateStr, to: dateStr };
-        }
-        case 'week': {
-            const weekStart = new Date(today);
-            const day = weekStart.getDay();
-            const diff = weekStart.getDate() - day;
-            weekStart.setDate(diff);
-            return { 
-                from: formatDateISO(weekStart), 
-                to: formatDateISO(today) 
-            };
-        }
-        case 'month': {
-            const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-            return { 
-                from: formatDateISO(monthStart), 
-                to: formatDateISO(today) 
-            };
-        }
-        default:
-            return null;
-    }
-}
-
-function handleDateRangeChange() {
-    const dateRange = $('#dateRange').val();
-    
-    // Show/hide custom date inputs
-    if (dateRange === 'custom') {
-        $('#customDateRange, #customDateRange2').show();
-    } else {
-        $('#customDateRange, #customDateRange2').hide();
-        // Update the date inputs with preset values
-        const dates = getPresetDates(dateRange);
-        if (dates) {
-            $('#fromDate').val(dates.from);
-            $('#toDate').val(dates.to);
-        }
-    }
-    
-    // Reinitialize charts immediately
-    initializeCharts();
-}
-
-function initializeCharts() {
-    try {
-        // Check what data we should use based on the current range
-        const dateRange = $('#dateRange').val();
-        const isHourly = (dateRange === 'today' || dateRange === 'yesterday');
-        
-        let chartLabels = [];
-        let chartData = [];
-        let chartTitle = 'Sales Trend';
-        
-        if (isHourly) {
-            // Use hourly data
-            const hourlyData = <?= json_encode($hourly_sales ?? []) ?>;
-            
-            // Create labels and data for all 24 hours
-            for (let i = 0; i < 24; i++) {
-                const hour = String(i).padStart(2, '0');
-                chartLabels.push(hour + ':00');
-                
-                // Find data for this hour
-                const hourData = hourlyData.find(item => parseInt(item.hour) === i);
-                chartData.push(hourData ? parseFloat(hourData.total_sales) : 0);
-            }
-            
-            chartTitle = dateRange === 'today' ? 'Hourly Sales - Today' : 'Hourly Sales - Yesterday';
-        } else {
-            // Use daily data
-            const salesData = <?= json_encode($daily_sales ?? []) ?>;
-            chartLabels = salesData.map(item => item.sale_date);
-            chartData = salesData.map(item => parseFloat(item.total_daily_sales));
-            chartTitle = 'Daily Sales Trend';
-        }
-        
-        // Update the chart title
-        $('#chartTitle').text(chartTitle);
-        
-        const salesCtx = document.getElementById('salesChart').getContext('2d');
-        
-        // Destroy existing chart if it exists
-        if (salesChart) {
-            salesChart.destroy();
-        }
-        
-        salesChart = new Chart(salesCtx, {
-            type: 'line',
-            data: {
-                labels: chartLabels,
-                datasets: [{
-                    label: chartTitle,
-                    data: chartData,
-                    borderColor: 'rgb(75, 192, 192)',
-                    backgroundColor: 'rgba(75, 192, 192, 0.2)',
-                    tension: 0.1,
-                    fill: true,
-                    pointRadius: 4,
-                    pointBackgroundColor: 'rgb(75, 192, 192)',
-                    pointBorderColor: '#fff',
-                    pointBorderWidth: 2
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: {
-                            callback: function(value) {
-                                return '₱' + value.toLocaleString('en-US', {minimumFractionDigits: 0});
-                            }
-                        }
-                    }
-                },
-                plugins: {
-                    legend: {
-                        display: true,
-                        position: 'top'
-                    },
-                    tooltip: {
-                        callbacks: {
-                            label: function(context) {
-                                return '₱' + context.parsed.y.toLocaleString('en-US', {minimumFractionDigits: 2});
-                            }
-                        }
-                    }
-                }
-            }
-        });
-
-        // Initialize Payment Methods Chart
-        const paymentData = <?= json_encode($payment_methods ?? []) ?>;
-        const paymentCtx = document.getElementById('paymentChart').getContext('2d');
-        
-        // Destroy existing payment chart if it exists
-        if (paymentChart) {
-            paymentChart.destroy();
-        }
-        
-        paymentChart = new Chart(paymentCtx, {
-            type: 'doughnut',
-            data: {
-                labels: paymentData.map(p => {
-                    const method = p.payment_method || 'unknown';
-                return method.charAt(0).toUpperCase() + method.slice(1);
-            }),
-                datasets: [{
-                    data: paymentData.map(p => parseFloat(p.total_amount)),
-                    backgroundColor: [
-                        '#28a745',
-                        '#007bff',
-                        '#ffc107',
-                        '#6c757d',
-                        '#dc3545'
-                    ]
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'bottom'
-                    },
-                    tooltip: {
-                        callbacks: {
-                            label: function(context) {
-                                return '₱' + context.parsed.toLocaleString('en-US', {minimumFractionDigits: 2});
-                            }
-                        }
-                    }
-                }
-            }
-        });
-    } catch (error) {
-        console.error('Error initializing charts:', error);
-    }
-}
-
-$(document).ready(function() {
-    const urlParams = new URLSearchParams(window.location.search);
-    const fromDateParam = urlParams.get('fromDate');
-    const toDateParam = urlParams.get('toDate');
-    const rangeTypeParam = urlParams.get('rangeType');
-
-    // 1. Check if we have dates in the URL first
-    if (fromDateParam && toDateParam) {
-        $('#fromDate').val(fromDateParam);
-        $('#toDate').val(toDateParam);
-
-        // 2. Decide what the dropdown should show
-        if (rangeTypeParam) {
-            $('#dateRange').val(rangeTypeParam);
-        } else {
-            const detected = detectPreset(fromDateParam, toDateParam);
-            $('#dateRange').val(detected);
-        }
-
-        // 3. Show/Hide custom inputs based on the selection
-        if ($('#dateRange').val() === 'custom') {
-            $('#customDateRange, #customDateRange2').show();
-        } else {
-            $('#customDateRange, #customDateRange2').hide();
-        }
-    } else {
-        // DEFAULT: Use "This Month"
-        const defaultDates = getPresetDates('month');
-        $('#dateRange').val('month');
-        $('#fromDate').val(defaultDates.from);
-        $('#toDate').val(defaultDates.to);
-        $('#customDateRange, #customDateRange2').hide();
-    }
-
-    // Initialize charts
-    initializeCharts();
-});
-
-function updateReports() {
-    const dateRange = $('#dateRange').val();
-    let fromDate, toDate;
-
-    if (dateRange === 'custom') {
-        fromDate = $('#fromDate').val();
-        toDate = $('#toDate').val();
-
-        if (!fromDate || !toDate) {
-            alert('Please select both from and to dates');
-            return;
-        }
-
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
-            alert('Invalid date format');
-            return;
-        }
-
-        if (new Date(fromDate) > new Date(toDate)) {
-            alert('From date must be before or equal to to date');
-            return;
-        }
-    } else {
-        const dates = getPresetDates(dateRange);
-        if (dates) {
-            fromDate = dates.from;
-            toDate = dates.to;
-        } else {
-            alert('Invalid date range selection');
-            return;
-        }
-    }
-
-    const tenantSlug = '<?= $tenant_slug ?>';
-    const url = `<?= base_url("restaurant/") ?>${tenantSlug}/reports?fromDate=${fromDate}&toDate=${toDate}&rangeType=${dateRange}`;
-    window.location.href = url;
-}
-
-function exportReport() {
-    const fromDate = $('#fromDate').val();
-    const toDate = $('#toDate').val();
-    
-    const baseUrl = "<?= base_url("restaurant/{$tenant_slug}/reports/export") ?>";
-    window.location.href = `${baseUrl}?fromDate=${fromDate}&toDate=${toDate}`;
-}
-
-function refreshReports() {
-    location.reload();
-}
+    window.REPORTS_CONFIG = {
+        baseUrl:      '<?= base_url() ?>',
+        tenantSlug:   '<?= esc($tenant_slug) ?>',
+        csrfToken:    '<?= csrf_token() ?>',
+        csrfHash:     '<?= csrf_hash() ?>',
+        hourlySales:  <?= json_encode($hourly_sales  ?? []) ?>,
+        dailySales:   <?= json_encode($daily_sales   ?? []) ?>,
+        paymentMethods: <?= json_encode($payment_methods ?? []) ?>
+    };
 </script>
+<script src="<?= base_url('assets/js/reports.js') ?>"></script>
 <?= $this->endSection() ?>

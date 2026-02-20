@@ -105,7 +105,7 @@ class Payment extends BaseRestaurantController
                 
             ];
             
-            return view('restaurant/payment', $data);
+            return $this->loadTenantView('restaurant/payment', $data);
             
         } catch (\Exception $e) {
             log_message('error', 'Payment index error: ' . $e->getMessage());
@@ -167,7 +167,7 @@ class Payment extends BaseRestaurantController
             ];
             log_message('info', "✅ Rendering receipt view");
             // Get Receipt view 
-            return view('restaurant/receipt', $data);
+            return $this->loadTenantView('restaurant/receipt', $data);
             
         } catch (\Exception $e) {
             log_message('error', 'Payment printReceipt error: ' . $e->getMessage());
@@ -605,7 +605,7 @@ class Payment extends BaseRestaurantController
                 'tenant' => $this->tenantConfig
             ];
             
-            return view('restaurant/payment-success', $data);
+            return $this->loadTenantView('restaurant/payment-success', $data);
             
         } catch (\Exception $e) {
             log_message('error', 'Payment Success Error: ' . $e->getMessage());
@@ -638,7 +638,7 @@ class Payment extends BaseRestaurantController
                 'tenant' => $this->tenantConfig
             ];
             
-            return view('restaurant/payment-failed', $data);
+            return $this->loadTenantView('restaurant/payment-failed', $data);
             
         } catch (\Exception $e) {
             log_message('error', 'Payment Failed Error: ' . $e->getMessage());

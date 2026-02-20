@@ -14,49 +14,58 @@ class Staff extends BaseRestaurantController
     {
         // Get staff data from tenant database
         $staffMembers = [];
+        $archivedStaff = [];
         $staffStats = [
-            'total_staff' => 0,
+            'total_staff'  => 0,
             'active_staff' => 0,
-            'by_role' => []
+            'on_leave'     => 0,
+            'inactive'     => 0,
+            'by_role'      => []
         ];
 
         try {
+            // Main view: active + inactive + on_leave (is_active = 1)
             $staffMembers = $this->tenantDb->table('staff')
-                                         ->where('tenant_id', $this->tenantId)
-                                         ->where('employment_status', 'active')
-                                         ->orderBy('role, first_name')
-                                         ->get()
-                                         ->getResult();
+                ->where('tenant_id', $this->tenantId)
+                ->where('is_active', 1)
+                ->orderBy('role, first_name')
+                ->get()
+                ->getResult();
 
-            // Calculate statistics
+            // Archive: soft-deleted / terminated (is_active = 0)
+            $archivedStaff = $this->tenantDb->table('staff')
+                ->where('tenant_id', $this->tenantId)
+                ->where('is_active', 0)
+                ->orderBy('updated_at', 'DESC')
+                ->get()
+                ->getResult();
+
+            // Stats
             $staffStats['total_staff'] = count($staffMembers);
-            $staffStats['active_staff'] = count(array_filter($staffMembers, function($staff) {
-                return $staff->employment_status === 'active';
-            }));
-
-            // Group by role
             foreach ($staffMembers as $staff) {
                 $role = $staff->role;
-                if (!isset($staffStats['by_role'][$role])) {
-                    $staffStats['by_role'][$role] = 0;
-                }
-                $staffStats['by_role'][$role]++;
+                if ($staff->employment_status === 'active')    $staffStats['active_staff']++;
+                if ($staff->employment_status === 'on_leave')  $staffStats['on_leave']++;
+                if ($staff->employment_status === 'inactive')  $staffStats['inactive']++;
+                $staffStats['by_role'][$role] = ($staffStats['by_role'][$role] ?? 0) + 1;
             }
+
         } catch (\Exception $e) {
             log_message('error', "Error loading staff data: " . $e->getMessage());
-            $staffMembers = [];
         }
 
-        $data = [
-            'title' => 'Staff Management - ' . $this->tenantConfig->restaurant_name,
-            'page_title' => 'Staff Management',
-            'tenant' => $this->tenantConfig,
-            'tenant_slug' => $this->tenantId,
-            'current_user' => $this->currentUser,
+            $data = [
+            'title'         => 'Staff Management - ' . $this->tenantConfig->restaurant_name,
+            'page_title'    => 'Staff Management',
+            'tenant'        => $this->tenantConfig,
+            'tenant_slug'   => $this->tenantId,
+            'current_user'  => $this->currentUser,
             'staff_members' => $staffMembers,
-            'staff_stats' => $staffStats
+            'archived_staff'=> $archivedStaff,
+            'staff_stats'   => $staffStats,
         ];
-        return view('restaurant/staff', $data);
+
+        return $this->loadTenantView('restaurant/staff', $data);
     }
 
      /**
@@ -75,10 +84,10 @@ class Staff extends BaseRestaurantController
             'last_name' => 'required|min_length[2]|max_length[50]',
             'username' => 'required|min_length[3]|max_length[50]',
             'email' => 'required|valid_email|max_length[100]',
-            'role' => 'required|in_list[manager, cashier, kitchen staff, waiter, staff]',
+            'role' => 'required|in_list[manager,cashier,kitchen_staff,waiter,staff]',
             'employee_id' => 'required|min_length[2]|max_length[50]',
             'password' => 'required|min_length[2]|max_length[50]',
-            'employment_status' => 'required|in_list[active, inactive]'
+            'employment_status' => 'required|in_list[active,inactive,on_leave,terminated]'
         ];
 
         if (!$this->validate($rules)) {
@@ -89,7 +98,8 @@ class Staff extends BaseRestaurantController
         }
         try {
             $password = $this->request->getPost('password');
-            
+            // ✅ Fix
+            $empStatus = $this->request->getPost('employment_status');
             $staffData = [
                 'tenant_id' => $this->tenantId,
                 'first_name' => $this->request->getPost('first_name'),
@@ -104,12 +114,12 @@ class Staff extends BaseRestaurantController
                 'hire_date' => $this->request->getPost('hire_date') ?: null,
                 'salary' => $this->request->getPost('salary') ?: null,
                 'address' => $this->request->getPost('address') ?: null,
-                'is_active' => 1,
+                'is_active' => ($empStatus === 'terminated') ? 0 : 1,  // Hardcoded daw? Pero oks naman
                 'created_at' => date('Y-m-d H:i:s'),
                 'updated_at' => date('Y-m-d H:i:s')          
             ];
 
-            // Check for duplicates
+            // Duplicate Checker
             $duplicate = $this->tenantDb->table('staff')
                                     ->where('tenant_id', $this->tenantId)
                                     ->groupStart()
@@ -148,7 +158,6 @@ class Staff extends BaseRestaurantController
      */  
     public function getStaff($staffId) {
         try{
-            log_message('info', "Looking for staff ID: $staffId in tenant: $this->tenantId");
             $staff =$this->tenantDb->table('staff')
                                 ->where('id', $staffId)
                                 ->where('tenant_id', $this->tenantId)
@@ -191,7 +200,7 @@ class Staff extends BaseRestaurantController
             'email' => 'required|valid_email|max_length[100]',
             'role' => 'required|in_list[manager,cashier,kitchen_staff,waiter,staff]',
             'employee_id' => 'required|min_length[3]|max_length[20]',
-            'employment_status' => 'required|in_list[active,inactive,terminated]'
+            'employment_status' => 'required|in_list[active,inactive,on_leave,terminated]'
         ];
 
         if (!$this->validate($rules)) {
@@ -200,6 +209,8 @@ class Staff extends BaseRestaurantController
 
         try {
             $staffId = $this->request->getPost('staff_id');
+            $newStatus     = $this->request->getPost('employment_status');
+
             $updateData = [
                 'first_name' => $this->request->getPost('first_name'),
                 'last_name' => $this->request->getPost('last_name'),
@@ -214,6 +225,11 @@ class Staff extends BaseRestaurantController
                 'address' => $this->request->getPost('address') ?: null,
                 'updated_at' => date('Y-m-d H:i:s')
             ];
+
+            // If terminating via edit form, soft-delete too
+            if ($newStatus === 'terminated') {
+                $updateData['is_active'] = 0;
+            }
 
             // Update password if provided
             $password = $this->request->getPost('password');
@@ -232,45 +248,34 @@ class Staff extends BaseRestaurantController
                 return $this->response->setJSON(['error' => 'Staff member not found'])->setStatusCode(404);
             }
 
-            // Check for duplicate username/email (excluding current staff)
-            $duplicateCheck = $this->tenantDb->table('staff')
-                                           ->where('id !=', $staffId)
-                                           ->where('tenant_id', $this->tenantId)
-                                           ->groupStart()
-                                           ->where('username', $updateData['username'])
-                                           ->orWhere('email', $updateData['email'])
-                                           ->orWhere('employee_id', $updateData['employee_id'])
-                                           ->groupEnd()
-                                           ->get()
-                                           ->getRow();
+            // Duplicate check (excluding self) - username/email
+            $dupe = $this->tenantDb->table('staff')
+                ->where('id !=', $staffId)
+                ->where('tenant_id', $this->tenantId)
+                ->groupStart()
+                    ->where('username', $updateData['username'])
+                    ->orWhere('email', $updateData['email'])
+                    ->orWhere('employee_id', $updateData['employee_id'])
+                ->groupEnd()
+                ->get()->getRow();
 
-            if ($duplicateCheck) {
-                return $this->response->setJSON(['error' => 'Username, email, or employee ID already exists'])->setStatusCode(400);
-            }
+            $this->tenantDb->table('staff')
+                ->where('id', $staffId)
+                ->where('tenant_id', $this->tenantId)
+                ->update($updateData);
 
-            // Update staff member
-            $result = $this->tenantDb->table('staff')
-                                   ->where('id', $staffId)
-                                   ->where('tenant_id', $this->tenantId)
-                                   ->update($updateData);
-
-            if ($result) {
-                return $this->response->setJSON([
-                    'success' => true,
-                    'message' => 'Staff member updated successfully'
-                ]);
-            } else {
-                return $this->response->setJSON(['error' => 'Failed to update staff member'])->setStatusCode(500);
-            }
+            return $this->response->setJSON(['success' => true, 'message' => 'Staff member updated successfully']);
 
         } catch (\Exception $e) {
             log_message('error', 'Staff update error: ' . $e->getMessage());
-            return $this->response->setJSON(['error' => 'An error occurred while updating staff member'])->setStatusCode(500);
+            return $this->response->setJSON(['error' => 'Error updating staff: ' . $e->getMessage()])->setStatusCode(500);
         }
     }
 
     /**
     * Delete a staff
+    * Soft delete — marks staff as terminated + is_active = 0
+    * Record stays in DB, visible in Archive modal
     */
     public function deleteStaff($staffId = null){
         if (!$this->request->isAJAX()){
@@ -293,13 +298,59 @@ class Staff extends BaseRestaurantController
         }
         try {
             $this->tenantDb->table('staff')
-                        ->where('id', $id)
-                        ->where('tenant_id', $this->tenantId)
-                        ->delete();
+                ->where('id', $id)
+                ->where('tenant_id', $this->tenantId)
+                ->update([
+                    'is_active'         => 0,
+                    'employment_status' => 'terminated',
+                    'updated_at'        => date('Y-m-d H:i:s'),
+                ]);
+
             return $this->response->setJSON([
                 'success' => true,
-                'message' => "Staff member {$staff->first_name} {$staff->last_name} deleted successfully"
+                'message' => "{$staff->first_name} {$staff->last_name} has been terminated. Record is kept in the archive."
+            ]);
+
+        } catch (\Exception $e) {
+            return $this->response->setJSON(['success' => false, 'error' => $e->getMessage()])->setStatusCode(500);
+        }
+    }
+    /**
+     * Restore archived (terminated/soft-deleted) staff back to active
+     */
+    public function restoreStaff()
+    {
+        if (!$this->request->isAJAX()) {
+            return $this->response->setJSON(['error' => 'Invalid request'])->setStatusCode(400);
+        }
+
+        $staffId = $this->request->getPost('staff_id');
+
+        $staff = $this->tenantDb->table('staff')
+            ->where('id', $staffId)
+            ->where('tenant_id', $this->tenantId)
+            ->where('is_active', 0)
+            ->get()->getRow();
+
+        if (!$staff) {
+            return $this->response->setJSON(['success' => false, 'error' => 'Staff member not found in archive'])->setStatusCode(404);
+        }
+
+        try {
+            $this->tenantDb->table('staff')
+                ->where('id', $staffId)
+                ->where('tenant_id', $this->tenantId)
+                ->update([
+                    'is_active'         => 1,
+                    'employment_status' => 'active',
+                    'updated_at'        => date('Y-m-d H:i:s'),
                 ]);
+
+            return $this->response->setJSON([
+                'success' => true,
+                'message' => "{$staff->first_name} {$staff->last_name} has been restored and set to Active."
+            ]);
+
         } catch (\Exception $e) {
             return $this->response->setJSON(['success' => false, 'error' => $e->getMessage()])->setStatusCode(500);
         }

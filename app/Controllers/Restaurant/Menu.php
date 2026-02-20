@@ -46,7 +46,7 @@ class Menu extends BaseRestaurantController {
             'menu_categories' => $menuCategories,
             'menu_items' => $menuItems
         ];
-        return view('restaurant/menu', $data);
+        return $this->loadTenantView('restaurant/menu', $data);
     }
 
     /**

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Controllers;
+namespace App\Controllers\Restaurant;
 
 use App\Controllers\BaseRestaurantController;
 
@@ -9,8 +9,7 @@ class Reports extends BaseRestaurantController
     /**
      * Reports dashboard
      */
-    public function index()
-    {
+    public function index() {
         // $this->requireRole(['manager', 'owner', 'accountant']);
         // 1. Read input
         $fromDate = $this->request->getGet('fromDate') ?: null;
@@ -59,13 +58,12 @@ class Reports extends BaseRestaurantController
             // 'vat_report' => $this->getMonthlyVATReport()
         ];
         // edit this part to pass data to the view from reports/index to:
-        return $this->loadTenantView('reports', $data);
+        return $this->loadTenantView('restaurant/reports', $data);
     }
-    /**
+/**
  * Export current report data to CSV
  */
-    public function export()
-{
+    public function export() {
     // 1. Get Filters
     $fromDate = $this->request->getGet('fromDate');
     $toDate = $this->request->getGet('toDate');
@@ -337,7 +335,7 @@ class Reports extends BaseRestaurantController
                 $whereClause
                 GROUP BY hour
                 ORDER BY total_sales DESC
-                LIMIT 5
+                LIMIT 10
             ", $params)->getResult();
         }
         catch (\Exception $e) {

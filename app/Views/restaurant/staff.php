@@ -9,6 +9,12 @@
             <button class="btn btn-outline-primary" onclick="refreshStaff()">
                 <i class="fas fa-sync-alt"></i> Refresh
             </button>
+            <!-- Add this for former Staffs -->
+            <?php if (!empty($archived_staff)): ?>
+                <button class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#archiveModal">
+                    <i class="fas fa-archive"></i> Former Staff (<?= count($archived_staff) ?>)
+                </button>
+            <?php endif; ?>
             <!-- Button -->
             <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addStaffModal">
                 <i class="fas fa-user-plus"></i> Add Staff
@@ -41,6 +47,7 @@
                         <div>
                             <h4 class="card-title">Active Staff</h4>
                             <h2 class="mb-0"><?= $staff_stats['active_staff'] ?></h2>
+                            <small>Currently working</small> <!-- For only the active and working! -->
                         </div>
                         <div class="align-self-center">
                             <i class="fas fa-user-check fa-2x"></i>
@@ -49,8 +56,45 @@
                 </div>
             </div>
         </div>
-        <div class="col-md-6">
-            <div class="card">
+        <!-- Let's be kind and let them have some leave! -->
+        <div class="col-md-3">
+            <div class="card bg-warning text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h4 class="card-title">On Leave</h4>
+                            <h2 class="mb-0"><?= $staff_stats['on_leave'] ?></h2>
+                            <small>Temporarily away</small>
+                        </div>
+                        <div class="align-self-center">
+                            <i class="fas fa-user-clock fa-2x"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Good bye! -->
+        <div class="col-md-3">
+            <div class="card bg-secondary text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h4 class="card-title">Inactive</h4>
+                            <h2 class="mb-0"><?= $staff_stats['inactive'] ?></h2>
+                            <small>Temporarily off</small>
+                        </div>
+                        <div class="align-self-center">
+                            <i class="fas fa-user-slash fa-2x"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+        <!-- Staff Classification? -->
+        <div class="row mb-4">
+            <div class="col-md-6">
                 <div class="card-header">
                     <h5 class="card-title mb-0">
                         <i class="fas fa-users-cog"></i> Staff by Role
@@ -96,39 +140,61 @@
                         <?php if (!empty($staff_members)): ?>
                             <?php foreach ($staff_members as $staff): ?>
                                 <?php
-                                $status = $staff->employment_status === 'active' ? 'Active' : 'Inactive';
-                                $statusClass = $staff->employment_status === 'active' ? 'bg-success' : 'bg-secondary';
-                                $lastLogin = $staff->last_login_at ? date('M d, Y H:i', strtotime($staff->last_login_at)) : 'Never';
+                                    $empStatus  = $staff->employment_status;
+                                    $isInactive = in_array($empStatus, ['inactive', 'on_leave']);
+                                    $lastLogin  = $staff->last_login_at
+                                        ? date('M d, Y H:i', strtotime($staff->last_login_at))
+                                        : 'Never';
+
+                                    // Status badge colors
+                                    $statusBadge = match($empStatus) {
+                                        'active'    => 'bg-success',
+                                        'inactive'  => 'bg-secondary',
+                                        'on_leave'  => 'bg-warning text-dark',
+                                        default     => 'bg-secondary',
+                                    };
+                                    $statusLabel = match($empStatus) {
+                                        'active'   => 'Active',
+                                        'inactive' => 'Inactive',
+                                        'on_leave' => 'On Leave',
+                                        default    => ucfirst($empStatus),
+                                    };
                                 ?>
-                                <tr>
+                                <!-- Greyed out row for inactive/on_leave -->
+                                <tr class="<?= $isInactive ? 'table-secondary staff-inactive' : '' ?>">
                                     <td>
                                         <div class="d-flex align-items-center">
-                                            <div class="avatar-sm bg-primary text-white rounded-circle d-flex align-items-center justify-content-center me-2">
+                                            <div class="avatar-sm <?= $isInactive ? 'bg-secondary' : 'bg-primary' ?> text-white rounded-circle d-flex align-items-center justify-content-center me-2">
                                                 <?= strtoupper(substr($staff->first_name, 0, 1)) ?>
                                             </div>
                                             <div>
-                                                <strong><?= esc($staff->first_name . ' ' . $staff->last_name) ?></strong>
+                                                <strong class="<?= $isInactive ? 'text-muted' : '' ?>">
+                                                    <?= esc($staff->first_name . ' ' . $staff->last_name) ?>
+                                                </strong>
+                                                <?php if ($empStatus === 'on_leave'): ?>
+                                                    <br><small class="text-warning"><i class="fas fa-clock"></i> On Leave</small>
+                                                <?php elseif ($empStatus === 'inactive'): ?>
+                                                    <br><small class="text-muted"><i class="fas fa-pause-circle"></i> Inactive</small>
+                                                <?php endif; ?>
                                             </div>
                                         </div>
                                     </td>
-                                    <td><?= esc($staff->username) ?></td>
-                                    <td><?= esc($staff->email) ?></td>
-                                    <td>
-                                        <span class="badge bg-info"><?= ucfirst($staff->role) ?></span>
-                                    </td>
-                                    <td><?= esc($staff->employee_id) ?></td>
-                                    <td><span class="badge <?= $statusClass ?>"><?= $status ?></span></td>
-                                    <td><?= $lastLogin ?></td>
+                                    <td class="<?= $isInactive ? 'text-muted' : '' ?>"><?= esc($staff->username) ?></td>
+                                    <td class="<?= $isInactive ? 'text-muted' : '' ?>"><?= esc($staff->email) ?></td>
+                                    <td><span class="badge bg-info"><?= ucfirst(str_replace('_', ' ', $staff->role)) ?></span></td>
+                                    <td class="<?= $isInactive ? 'text-muted' : '' ?>"><?= esc($staff->employee_id) ?></td>
+                                    <td><span class="badge <?= $statusBadge ?>"><?= $statusLabel ?></span></td>
+                                    <td class="<?= $isInactive ? 'text-muted' : '' ?>"><?= $lastLogin ?></td>
                                     <td>
                                         <div class="btn-group btn-group-sm">
-                                            <button class="btn btn-outline-primary" onclick="editStaff(<?= $staff->id ?>)">
+                                            <button class="btn btn-outline-primary" onclick="editStaff(<?= $staff->id ?>)" title="Edit">
                                                 <i class="fas fa-edit"></i>
                                             </button>
-                                            <button class="btn btn-outline-info" onclick="viewStaff(<?= $staff->id ?>)">
+                                            <button class="btn btn-outline-info" onclick="viewStaff(<?= $staff->id ?>)" title="View">
                                                 <i class="fas fa-eye"></i>
                                             </button>
-                                            <button class="btn btn-outline-danger" onclick="deleteStaff(<?= $staff->id ?>)">
-                                                <i class="fas fa-trash"></i>
+                                            <button class="btn btn-outline-danger" onclick="deleteStaff(<?= $staff->id ?>, '<?= esc($staff->first_name) ?> <?= esc($staff->last_name) ?>')" title="Terminate">
+                                                <i class="fas fa-user-times"></i>
                                             </button>
                                         </div>
                                     </td>
@@ -220,7 +286,9 @@
                                 <select class="form-select" name="employment_status" required>
                                     <option value="active">Active</option>
                                     <option value="inactive">Inactive</option>
+                                    <option value="on_leave">🏖 On Leave</option>
                                 </select>
+                                <small class="text-muted">Setting to <strong>Terminated</strong> will move this staff to the Former Staff archive.</small>
                             </div>
                         </div>
                     </div>
@@ -305,10 +373,12 @@
                             <div class="mb-3">
                                 <label class="form-label">Employment Status</label>
                                 <select class="form-select" id="editEmploymentStatus" required>
-                                    <option value="active">Active</option>
-                                    <option value="inactive">Inactive</option>
-                                    <option value="terminated">Terminated</option>
+                                    <option value="active">✅ Active</option>
+                                    <option value="inactive">⏸ Inactive</option>
+                                    <option value="on_leave">🏖 On Leave</option>
+                                    <option value="terminated">❌ Terminated (moves to Archive)</option>
                                 </select>
+                                <small class="text-muted">Setting to <strong>Terminated</strong> will move this staff to the Former Staff archive.</small>
                             </div>
                         </div>
                     </div>
@@ -343,6 +413,7 @@
         </div>
     </div>
 </div>
+
 <!-- View Staff Modal -->
 <div class="modal fade" id="viewStaffModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
@@ -378,6 +449,59 @@
         </div>
     </div>
 </div>
+<!-- Archive, for former staff (Modal) -->
+<div class="modal fade" id="archiveModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title"><i class="fas fa-archive"></i> Former Staff — Archive</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small">These staff members have been terminated. Their records are kept for reference. You can restore them to Active if needed.</p>
+                <?php if (!empty($archived_staff)): ?>
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Role</th>
+                                    <th>Employee ID</th>
+                                    <th>Email</th>
+                                    <th>Last Updated</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($archived_staff as $former): ?>
+                                    <tr>
+                                        <td>
+                                            <strong class="text-muted"><?= esc($former->first_name . ' ' . $former->last_name) ?></strong>
+                                            <br><span class="badge bg-danger">Terminated</span>
+                                        </td>
+                                        <td><span class="badge bg-secondary"><?= ucfirst(str_replace('_', ' ', $former->role)) ?></span></td>
+                                        <td class="text-muted"><?= esc($former->employee_id) ?></td>
+                                        <td class="text-muted"><?= esc($former->email) ?></td>
+                                        <td class="text-muted"><?= date('M d, Y', strtotime($former->updated_at)) ?></td>
+                                        <td>
+                                            <button class="btn btn-sm btn-success" onclick="restoreStaff('<?= $former->id ?>', '<?= esc($former->first_name) ?> <?= esc($former->last_name) ?>')">
+                                                <i class="fas fa-undo"></i> Restore
+                                            </button>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php else: ?>
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle"></i> No former staff in the archive.
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+</div>
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
@@ -391,291 +515,12 @@
 </style>
 
 <script>
-
-// Uses for editstaff modal.
-// It's the JavaScript that powers the "Edit Staff" modal. 
-// When you click "Update Staff", this function gathers the form data 
-// and sends it to your backend to update the database.
-function updateStaff() {
-    const staffId = document.getElementById('editStaffId').value;
-    const firstName = document.getElementById('editFirstName').value;
-    const lastName = document.getElementById('editLastName').value;
-    const username = document.getElementById('editUsername').value;
-    const email = document.getElementById('editEmail').value;
-    const role = document.getElementById('editRole').value;
-    const employeeId = document.getElementById('editEmployeeId').value;
-    const phone = document.getElementById('editPhone').value;
-    const employmentStatus = document.getElementById('editEmploymentStatus').value;
-    const hireDate = document.getElementById('editHireDate').value;
-    const salary = document.getElementById('editSalary').value;
-    const address = document.getElementById('editAddress').value;
-    const password = document.getElementById('editPassword').value;
-    
-    // Validate required fields
-    if (!firstName || !lastName || !username || !email || !role || !employeeId) {
-        alert('Please fill in all required fields');
-        return;
-    }
-    
-    // Show loading
-    const updateBtn = $('#editStaffModal .btn-primary');
-    updateBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Updating...');
-    
-    // Prepare form data
-    const formData = {
-        staff_id: staffId,
-        first_name: firstName,
-        last_name: lastName,
-        username: username,
-        email: email,
-        role: role,
-        employee_id: employeeId,
-        phone: phone,
-        employment_status: employmentStatus,
-        hire_date: hireDate,
-        salary: salary,
-        address: address,
-        password: password,
-        csrf_token: '<?= csrf_hash() ?>'
+    window.STAFF_CONFIG = {
+        baseUrl:    '<?= base_url() ?>',
+        tenantSlug: '<?= esc($tenant->tenant_slug) ?>',
+        csrfToken:  '<?= csrf_token() ?>',
+        csrfHash:   '<?= csrf_hash() ?>'
     };
-    
-    // Send AJAX request
-    $.ajax({
-        url: '<?= base_url("restaurant/{$tenant->tenant_slug}/update-staff") ?>',
-        type: 'POST',
-        data: formData,
-        dataType: 'json',
-        success: function(response) {
-            if (response.success) {
-                // Hide modal
-                $('#editStaffModal').modal('hide');
-                
-                // Show success message
-                alert('Staff member updated successfully!');
-                
-                // Refresh page to show updated data
-                location.reload();
-            } else {
-                alert('Error: ' + (response.error || 'Failed to update staff member'));
-            }
-        },
-        error: function(xhr) {
-            const response = xhr.responseJSON;
-            alert('Error: ' + (response?.error || 'Failed to update staff member: ' + xhr.responseText));
-        },
-        complete: function() {
-            // Reset button
-            updateBtn.prop('disabled', false).html('Update Staff');
-        }
-    });
-}
-
-function editStaff(staffId){
-    // 1. Fetch menu item data via Ajax
-    $.ajax({
-        url: '<?= base_url("restaurant/{$tenant->tenant_slug}/get-staff") ?>/' + staffId,
-        type: 'GET',
-        dataType: 'json',
-        success: function(response) {
-            if (response.success) {
-                const staff = response.staff;
-                $('#editStaffId').val(staff.id);
-                $('#editFirstName').val(staff.first_name);
-                $('#editLastName').val(staff.last_name);
-                $('#editUsername').val(staff.username);
-                $('#editEmail').val(staff.email);
-                $('#editRole').val(staff.role); // a value set
-                $('#editEmployeeId').val(staff.employee_id);
-                $('#editPhone').val(staff.phone);
-                $('#editEmploymentStatus').val(staff.employment_status); // a value set
-                $('#editHireDate').val(staff.hire_date);
-                $('#editSalary').val(staff.salary);
-                $('#editAddress').val(staff.address);
-                // $('#editPasswordHash').val(staff.password_hash);
-                $('#editPassword').val('');  // Always clear password field
-
-                // Modal
-                $('#editStaffModal').modal('show');
-            } else {
-                alert('Failed to fetch staff data');
-            }
-        }, 
-        error: function(){
-            alert('error fetching staff data')
-        }
-    });
-}
-// Just a fallback if it edit fell. Can be remove and it is optional
-function fallBackEditFromTable(staffId) {
-    // Find the staff member data from the table
-    const row = document.querySelector(`button[onclick="editStaff(${staffId})"]`).closest('tr');
-    if (!row) {
-        alert('Staff member not found');
-        return;
-    }
-    // Extract data from table row (correct column order)
-    const nameCell = row.cells[0].querySelector('strong');
-    const nameText = nameCell ? nameCell.textContent.trim() : '';
-    const nameParts = nameText.split(' ');
-    const firstName = nameParts[0] || '';
-    const lastName = nameParts.slice(1).join(' ') || '';
-    const username = row.cells[1].textContent.trim();
-    const email = row.cells[2].textContent.trim();
-    const roleBadge = row.cells[3].querySelector('.badge');
-    const role = roleBadge ? roleBadge.textContent.trim().toLowerCase() : '';
-    const employeeId = row.cells[4].textContent.trim();
-    const statusBadge = row.cells[5].querySelector('.badge');
-    const status = statusBadge ? statusBadge.textContent.trim().toLowerCase() : '';
-    // Populate edit form
-    document.getElementById('editStaffId').value = staffId;
-    document.getElementById('editFirstName').value = firstName;
-    document.getElementById('editLastName').value = lastName;
-    document.getElementById('editUsername').value = username;
-    document.getElementById('editEmail').value = email;
-    document.getElementById('editRole').value = role;
-    document.getElementById('editEmployeeId').value = employeeId;
-    document.getElementById('editEmploymentStatus').value = status;
-    // Clear password field
-    document.getElementById('editPassword').value = '';
-    // Show modal
-    $('#editStaffModal').modal('show');
-}
-
-function viewStaff(staffId) {
-    // TODO: Implement view functionality
-    $.ajax ({
-        url: '<?= base_url("restaurant/{$tenant->tenant_slug}/get-staff") ?>/' + staffId,
-        type: 'GET',
-        dataType: 'json',
-        success: function(response) {
-            if (response.success) {
-                const staff = response.staff;
-
-                //Populate view modal (read-only of-course)
-                document.getElementById('viewStaffId').textContent = staff.id;
-                document.getElementById('viewFirstName').textContent= staff.first_name;
-                document.getElementById('viewLastName').textContent= staff.last_name;
-                document.getElementById('viewUsername').textContent= staff.username;
-                document.getElementById('viewEmail').textContent= staff.email;
-                document.getElementById('viewRole').textContent= staff.role.charAt(0).toUpperCase() 
-                + staff.role.slice(1);
-                document.getElementById('viewEmployeeId').textContent= staff.employee_id;
-                document.getElementById('viewPhone').textContent= staff.phone || 'N/A';
-                document.getElementById('viewEmploymentStatus').textContent= staff.employment_status.toUpperCase();
-                document.getElementById('viewHireDate').textContent= staff.hire_date || 'N/A';
-                document.getElementById('viewSalary').textContent= staff.salary || 'N/A';
-                document.getElementById('viewAddress').textContent= staff.address || 'N/A';
-                document.getElementById('viewLastLogin').textContent= staff.last_login_at || 'Never';
-                // Show Modal
-                $('#viewStaffModal').modal('show');
-            }
-            else {
-                alert('Failed to fetch staff details');
-            }
-        },
-        error: function() {
-            alert('Error fetching staff details');
-        }
-    });
-}
-
-function deleteStaff(staffId) {
-    if (!confirm('Are you sure you want to delete this staff member?')) {
-        // TODO: Implement delete functionality
-        return;
-    }
-    $.ajax({
-        url: '<?= base_url("restaurant/{$tenant->tenant_slug}/delete-staff") ?>/' + staffId,
-        type: 'POST',
-        data: {
-            <?= csrf_token() ?>: '<?= csrf_hash() ?>'
-        },
-        dataType: 'json',
-        success: function(response){
-            if (response.success){
-            alert('Staff deleted successfully!');
-            // Remove the row from the table
-            $(`button[onClick="deleteStaff(${staffId})"]`).closest('tr').remove();
-
-            // Optional: reload page to update statistics
-                setTimeout(() => {
-                    location.reload();
-                }, 500);
-            } else {
-                alert('Failed to delete staff: ' + (response.error || 'Unknown error'));
-            }
-        },
-        error: function() {
-            alert('Error deleting staff');
-        }
-    });
-}
-
-function saveStaff() {
-    const form = document.getElementById('addStaffForm');
-    const formData = new FormData(form);
-    
-    // Validate form
-    const requiredFields = ['first_name', 
-                            'last_name', 
-                            'username', 
-                            'email', 
-                            'role', 
-                            'employee_id', 
-                            'password'
-                            ];
-    for (let field of requiredFields) {
-        if (!formData.get(field)) {
-            alert('Please fill in all required fields');
-            return;
-        }
-    }
-
-    // Add CSRF token! Lagi nalang hindi pwede
-    
-
-    // Show loading
-    const saveBtn = $('#addStaffModal .btn-primary');
-    saveBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Saving...');
-    // Add CSRF token to form data
-    formData.append('<?= csrf_token() ?>', '<?= csrf_hash() ?>');
-    // Instead of Simulating API call
-    // Send AJAX request
-    $.ajax ({
-        url: '<?= base_url("restaurant/{$tenant->tenant_slug}/add-staff") ?>',
-        type: 'POST',
-        data: formData,
-        dataType: 'json',
-        processData: false, // Important for FormData
-        contentType: false, // Important for FormData
-        
-        success: function(response) {
-            if (response.success) {
-                alert('Staff member addedd successfully!~');
-                $('#addStaffModal').modal('hide');
-                form.reset();
-
-                // Refresh page to show new staff~
-                location.reload();
-            } 
-            else {
-                alert('Error' + (response.error || 'Failed to add staff'));
-            }
-        },
-        error: function (xhr) {
-            const response = xhr.responseJSON;
-            alert(response?.error || 'Failed to add staff');
-        },
-        complete: function() {
-            //Reset Button
-            saveBtn.prop('disabled', false).html("Save Staff");
-        }
-    });
-}
-
-
-function refreshStaff() {
-    location.reload();
-}
 </script>
+<script src="<?= base_url('assets/js/staff.js') ?>"></script>
 <?= $this->endSection() ?>

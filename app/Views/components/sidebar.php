@@ -76,7 +76,7 @@ log_message('debug', 'Sidebar loaded. kitchen_orders_count = ' . ($kitchen_order
                     <a class="nav-link <?= (strpos(uri_string(), "restaurant/{$tenant->tenant_slug}/inventory") !== false) ? 'active' : '' ?>" 
                        href="<?= base_url("restaurant/{$tenant->tenant_slug}/inventory") ?>">
                         <i class="fas fa-boxes"></i> Inventory
-                        <span class="badge bg-danger ms-auto">5</span>
+                        <span class="badge bg-danger ms-auto"><?= $low_stock_count ?? 0 ?></span>
                     </a>
                     
                     <a class="nav-link <?= (strpos(uri_string(), "restaurant/{$tenant->tenant_slug}/settings") !== false) ? 'active' : '' ?>" 

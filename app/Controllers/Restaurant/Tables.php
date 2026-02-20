@@ -108,7 +108,7 @@ class Tables extends BaseRestaurantController {
                 'occupancy_rate' => $totalTables > 0 ? round(($occupiedTables / $totalTables) * 100, 1) : 0
             ]
         ];
-        return view('restaurant/tables', $data);
+        return $this->loadTenantView('restaurant/tables', $data);
     }
     
     public function saveTable()

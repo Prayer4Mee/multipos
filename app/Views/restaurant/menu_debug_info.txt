@@ -1,0 +1,10 @@
+<!-- Debug Information -->
+    <div class="alert alert-info mb-3">
+        <strong>Debug Info:</strong><br>
+        Tenant: <?= $tenant->tenant_slug ?? 'N/A' ?><br>
+        Categories Count: <?= count($menu_categories ?? []) ?><br>
+        Items Count: <?= count($menu_items ?? []) ?><br>
+        <?php if (!empty($menu_categories)): ?>
+            Categories: <?= implode(', ', array_column($menu_categories, 'name')) ?>
+        <?php endif; ?>
+    </div>

@@ -17,17 +17,6 @@
         </div>
     </div>
 
-    <!-- Debug Information -->
-    <div class="alert alert-info mb-3">
-        <strong>Debug Info:</strong><br>
-        Tenant: <?= $tenant->tenant_slug ?? 'N/A' ?><br>
-        Categories Count: <?= count($menu_categories ?? []) ?><br>
-        Items Count: <?= count($menu_items ?? []) ?><br>
-        <?php if (!empty($menu_categories)): ?>
-            Categories: <?= implode(', ', array_column($menu_categories, 'name')) ?>
-        <?php endif; ?>
-    </div>
-
     <!-- Menu Categories Tabs -->
     <ul class="nav nav-tabs mb-4" id="menuTabs" role="tablist">
         <?php if (!empty($menu_categories)): ?>
@@ -285,209 +274,21 @@
 
 <?= $this->section('scripts') ?>
 <script>
-$(document).ready(function() {
-    // Initialize tabs
-    $('#menuTabs button').click(function() {
-        $('#menuTabs button').removeClass('active');
-        $(this).addClass('active');
-    });
-});
-
-function editMenuItem(itemId) {
-    // TODO: Implement edit functionality
-    // alert('Edit menu item: ' + itemId);
-    // 1. Fetch menu item data via Ajax
-    $.ajax({
-        url: '<?= base_url("restaurant/{$tenant_slug}/get-menu-item") ?>/' +itemId,
-        type: 'GET',
-        dataType: 'json',
-        success: function(response) {
-            if (response.success) {
-                const item = response.item;
-                $('#editItemId').val(item.id);
-                $('#editItemName').val(item.name);
-                $('#editItemDescription').val(item.description);
-                $('#editItemPrice').val(item.price);
-                
-                // Populate category select
-                $('#editItemCategory').html(''); // Clear first
-                <?php foreach ($menu_categories as $cat):  ?>
-                    $('#editItemCategory').append(
-                        `<option value="<?= $cat->id ?>" ${item.category_id == <?= $cat->id ?> ? 'selected' : ''}><?= esc($cat->name) ?></option>`
-                    );
-                <?php endforeach ?>
-
-                // Show Modal
-                $('#editItemModal').modal('show');
-            } else {
-                alert('Failed to fetch item data');
-            }
+// Bridge: expose PHP values to the external JS file
+    const MenuConfig = {
+        urls: {
+            getItem:        '<?= base_url("restaurant/{$tenant_slug}/get-menu-item") ?>',
+            deleteItem:     '<?= base_url("restaurant/{$tenant_slug}/delete-menu-item") ?>',
+            addCategory:    '<?= base_url("restaurant/{$tenant_slug}/add-menu-category") ?>',
+            addItem:        '<?= base_url("restaurant/{$tenant_slug}/add-menu-item") ?>',
+            updateItem:     '<?= base_url("restaurant/{$tenant_slug}/update-menu-item") ?>',
         },
-        error: function() {
-            alert('Error fetching menu item');
-        }
-    });
-}
-
-function deleteMenuItem(itemId) {
-    if (!confirm('Are you sure you want to delete this menu item?')) {
-        // TODO: Implement delete functionality
-        // alert('Menu item deleted: ' + itemId);
-        return; // They Cancelled, like how I like my friends
-    }
-
-    $.ajax({
-        url: '<?= base_url("restaurant/{$tenant_slug}/delete-menu-item") ?>/' +itemId,
-        type: 'POST',
-        data: {
-            item_id: itemId,
-            <?= csrf_token() ?>: '<?= csrf_hash() ?>'
+        csrf: {
+            token: '<?= csrf_token() ?>',
+            hash:  '<?= csrf_hash() ?>'
         },
-        dataType: 'json',
-        success: function(response){
-            if (response.success){
-            alert('Menu Item deleted successfully!');
-            // Optional: remove the card from DOM without reloading
-            $('#menuTabsContent').find(`[onclick="editMenuItem(${itemId})"]`).closest('.col-md-6, .col-lg-4').remove();
-            } else {
-                alert('Failed to delete item: ' + (response.error || 'Unknown error'));
-            }
-        },
-        error: function() {
-            alert('Error deleting menu item');
-        }
-    });
-}
-
-
-function saveMenuCategory() {
-    const form = document.getElementById('addCategoryForm');
-    const formData = new FormData(form);
-    
-    const data = {
-        name: formData.get('name'),
-        description: formData.get('description'),
-        color_code: formData.get('color_code'),
-        display_order: formData.get('display_order'),
-        <?= csrf_token() ?>: '<?= csrf_hash() ?>'
+        categories: <?= json_encode(array_map(fn($c) => ['id' => $c->id, 'name' => $c->name], $menu_categories)) ?>
     };
-    
-    // Show loading
-    const saveBtn = $('#addCategoryModal .btn-success');
-    saveBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Saving...');
-    
-    // Send AJAX request
-    $.ajax({
-        url: '<?= base_url("restaurant/{$tenant_slug}/add-menu-category") ?>',
-        type: 'POST',
-        data: data,
-        dataType: 'json',
-        success: function(response) {
-            if (response.success) {
-                $('#addCategoryModal').modal('hide');
-                alert('Menu category added successfully!');
-                location.reload();
-            } else {
-                alert('Error: ' + (response.error || 'Failed to add category'));
-            }
-        },
-        error: function(xhr) {
-            const response = xhr.responseJSON;
-            alert('Error: ' + (response?.error || 'Failed to add category'));
-        },
-        complete: function() {
-            saveBtn.prop('disabled', false).html('Save Category');
-        }
-    });
-}
-
-function saveMenuItem() {
-    const form = document.getElementById('addItemForm');
-    const formData = new FormData(form);
-    
-    const data = {
-        category_id: formData.get('category_id'),
-        name: formData.get('name'),
-        description: formData.get('description'),
-        price: formData.get('price'),
-        cost_price: formData.get('cost_price'),
-        vat_type: formData.get('vat_type'),
-        preparation_time: formData.get('preparation_time'),
-        <?= csrf_token() ?>: '<?= csrf_hash() ?>'
-    };
-    
-    // Show loading
-    const saveBtn = $('#addItemModal .btn-primary');
-    saveBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Saving...');
-    
-    // Send AJAX request
-    $.ajax({
-        url: '<?= base_url("restaurant/{$tenant_slug}/add-menu-item") ?>',
-        type: 'POST',
-        data: data,
-        dataType: 'json',
-        success: function(response) {
-            if (response.success) {
-                $('#addItemModal').modal('hide');
-                alert('Menu item added successfully!');
-                location.reload();
-            } else {
-                alert('Error: ' + (response.error || 'Failed to add menu item'));
-            }
-        },
-        error: function(xhr) {
-            const response = xhr.responseJSON;
-            alert('Error: ' + (response?.error || 'Failed to add menu item'));
-        },
-        complete: function() {
-            saveBtn.prop('disabled', false).html('Save Item');
-        }
-    });
-}
-
-// Save Updated Item via Ajax
-function saveEditedMenuItem() {
-    const form = document.getElementById('editItemForm');
-    const formData = new FormData(form);
-    
-    const data = {
-        item_id: formData.get('item_id'),
-        name: formData.get('name'),
-        description: formData.get('description'),
-        price: formData.get('price'),
-        category_id: formData.get('category_id'),
-        <?= csrf_token() ?>: '<?= csrf_hash() ?>'
-    };
-
-    const saveBtn = $('#editItemModal .btn-primary');
-    saveBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Saving...');
-
-    $.ajax({
-        url: '<?= base_url("restaurant/{$tenant_slug}/update-menu-item") ?>',
-        type: 'POST',
-        data: data,
-        dataType: 'json',
-        success: function(response) {
-            if (response.success) {
-                $('#editItemModal').modal('hide');
-                alert('Menu item updated successfully!');
-                location.reload();
-            } else {
-                alert('Error: ' + (response.error || 'Failed to update item'));
-            }
-        },
-        error: function() {
-            alert('Error updating menu item');
-        },
-        complete: function() {
-            saveBtn.prop('disabled', false).html('Save Changes');
-        }
-    });
-}
-
-
-function refreshMenu() {
-    location.reload();
-}
 </script>
+<script src="<?= base_url('assets/js/menu.js') ?>"></script>
 <?= $this->endSection() ?>

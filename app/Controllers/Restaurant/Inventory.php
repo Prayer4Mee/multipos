@@ -50,7 +50,7 @@ class Inventory extends BaseRestaurantController {
             'inventory_items' => $inventoryItems,
             'summary_stats' => $summaryStats
         ];
-        return view('restaurant/inventory', $data);
+        return $this->loadTenantView('restaurant/inventory', $data);
     }
     /**
     * Add new inventory item via AJAX

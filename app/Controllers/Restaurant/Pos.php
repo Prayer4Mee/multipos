@@ -22,7 +22,7 @@ class Pos extends BaseRestaurantController
             'current_user' => $this->currentUser
         ];
 
-        return view('restaurant/pos', $data);
+        return $this->loadTenantView('restaurant/pos', $data);
     }
     // From Dashboard
     public function pos()
@@ -60,7 +60,7 @@ class Pos extends BaseRestaurantController
             'menu_items' => $menuItems,
             'restaurant_tables' => $tables
         ];
-        return view('restaurant/pos', $data);
+        return $this->loadTenantView('restaurant/pos', $data);
     }
 
     /**
@@ -309,7 +309,7 @@ class Pos extends BaseRestaurantController
             'tables' => $tables,                   
         ];
         
-        return view('restaurant/new_order', $data);
+        return $this->loadTenantView('restaurant/new_order', $data);
     }
 
     /**

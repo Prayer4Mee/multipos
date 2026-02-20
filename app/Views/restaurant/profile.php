@@ -201,54 +201,12 @@
 
 <?= $this->section('scripts') ?>
 <script>
-function refreshProfile() {
-    location.reload();
-}
-
-function saveProfile() {
-    const form = document.getElementById('editProfileForm');
-    const formData = new FormData(form);
-    
-    // Convert percentage values to decimal
-    const taxRate = parseFloat(formData.get('tax_rate')) / 100;
-    const serviceCharge = parseFloat(formData.get('service_charge_rate')) / 100;
-    
-    const data = {
-        restaurant_name: formData.get('restaurant_name'),
-        currency: formData.get('currency'),
-        tax_rate: taxRate,
-        service_charge_rate: serviceCharge,
-        theme_color: formData.get('theme_color'),
-        <?= csrf_token() ?>: '<?= csrf_hash() ?>'
+    window.PROFILE_CONFIG = {
+        baseUrl:    '<?= base_url() ?>',
+        tenantSlug: '<?= esc($tenant->tenant_slug) ?>',
+        csrfToken:  '<?= csrf_token() ?>',
+        csrfHash:   '<?= csrf_hash() ?>'
     };
-    
-    // Show loading
-    const saveBtn = $('#editProfileModal .btn-primary');
-    saveBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Saving...');
-    
-    // Send AJAX request
-    $.ajax({
-        url: '<?= base_url("restaurant/{$tenant->tenant_slug}/update-profile") ?>',
-        type: 'POST',
-        data: data,
-        dataType: 'json',
-        success: function(response) {
-            if (response.success) {
-                $('#editProfileModal').modal('hide');
-                alert('Profile updated successfully!');
-                location.reload();
-            } else {
-                alert('Error: ' + (response.error || 'Failed to update profile'));
-            }
-        },
-        error: function(xhr) {
-            const response = xhr.responseJSON;
-            alert('Error: ' + (response?.error || 'Failed to update profile'));
-        },
-        complete: function() {
-            saveBtn.prop('disabled', false).html('Save Changes');
-        }
-    });
-}
 </script>
+<script src="<?= base_url('assets/js/profile.js') ?>"></script>
 <?= $this->endSection() ?>

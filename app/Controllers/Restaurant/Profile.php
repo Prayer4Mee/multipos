@@ -37,7 +37,7 @@ class Profile extends BaseRestaurantController {
             'active_orders' => $this->tenantDb->table('order_tables')->get()->getNumRows(),
             'today_revenue' => $this->getTodayRevenue() // Inherited from BaseRestaurantController
         ];
-        return view('restaurant/profile', $data);
+        return $this->loadTenantView('restaurant/profile', $data);
     }
     /**
      * Update restaurant profile via AJAX

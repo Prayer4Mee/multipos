@@ -201,14 +201,7 @@
             </div>
         </div>
     </div>
-
-    <script>
-        // Auto print when page loads
-        window.onload = function() {
-            setTimeout(() => {
-                window.print();
-            }, 500);
-        };
-    </script>
+    
+    <script src="<?= base_url('assets/js/receipt.js') ?>"></script>
 </body>
 </html>

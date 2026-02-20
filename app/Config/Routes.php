@@ -54,12 +54,13 @@ $routes->group('restaurant/(:segment)', function($routes) {
     $routes->get('get-staff/(:num)', 'Restaurant\Staff::getStaff/$2');
     $routes->post('update-staff', 'Restaurant\Staff::updateStaff');
     $routes->post('delete-staff/(:num)', 'Restaurant\Staff::deleteStaff/$2');
+    $routes->post('restore-staff', 'Restaurant\Staff::restoreStaff');
     
     // Reports and Analytics
-    $routes->get('reports', 'Reports::index');
-    $routes->get('reports/bir', 'Reports::birReports');
-    $routes->post('reports-filter', 'Reports::filter');
-    $routes->get('reports/export', 'Reports::export/$1');
+    $routes->get('reports', 'Restaurant\Reports::index');
+    $routes->get('reports/bir', 'Restaurant\Reports::birReports');
+    $routes->post('reports-filter', 'Restaurant\Reports::filter');
+    $routes->get('reports/export', 'Restaurant\Reports::export/$1');
     // Settings and Profile
     $routes->get('profile', 'Restaurant\Profile::profile');
     $routes->post('update-profile', 'Restaurant\Profile::updateProfile');

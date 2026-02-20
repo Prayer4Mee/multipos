@@ -308,6 +308,7 @@ class BaseRestaurantController extends Controller
             'user_role' => $this->userRole,
             'base_url' => base_url("/restaurant/{$this->tenantId}"),
             'kitchen_orders_count' => $this->getKitchenOrdersCount(),
+            'low_stock_count' => $this->getLowStockCount(),
         ];
     }
 
@@ -344,7 +345,8 @@ class BaseRestaurantController extends Controller
         if (is_file(APPPATH . "Views/{$tenantView}.php")) {
             return view($tenantView, $data);
         } else {
-            return view($defaultView, $data);
+            // return view($defaultView, $data);
+            return view($view, $data);  // Just use $view as-is
         }
     }
 
@@ -377,7 +379,7 @@ class BaseRestaurantController extends Controller
             log_message('error', 'tenantDb is NULL in getKitchenOrdersCount');
             return 0;
         }
-
+        
         $count = $this->tenantDb->table('orders')
                             ->whereIn('status', ['pending', 'preparing', 'ready'])
                             ->countAllResults();
@@ -393,6 +395,18 @@ class BaseRestaurantController extends Controller
         return 0;
     }
 }
+protected function getLowStockCount()
+{
+    try {
+        return $this->tenantDb->table('inventory_items')
+            ->where('current_stock <=', 0)
+            ->countAllResults();
+    } catch (\Exception $e) {
+        log_message('error', 'Failed to get low stock count: ' . $e->getMessage());
+        return 0;
+    }
+}
+
 
 // Pinadagdag lang ito para ma bind yung tenant DB sa mga models
     protected function bindTenantDBToModels(): void

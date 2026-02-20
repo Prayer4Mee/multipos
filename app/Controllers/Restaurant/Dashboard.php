@@ -163,7 +163,7 @@ class Dashboard extends BaseRestaurantController
             'recent_orders' => $recentOrders
         ];
 
-        return view('restaurant/dashboard', $data);
+        return $this->loadTenantView('restaurant/dashboard', $data);
     }
 
     public function orders()
@@ -229,7 +229,7 @@ class Dashboard extends BaseRestaurantController
             'orders' => $orders,
             'order_stats' => $orderStats
         ];
-        return view('restaurant/orders', $data);
+        return $this->loadTenantView('restaurant/orders', $data);
     }
 
     
