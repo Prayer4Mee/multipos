@@ -4,14 +4,22 @@ namespace App\Models\Tenant;
 
 use App\Models\BaseModel;
 
+
 /**
  * Order Model - 통합 주문 관리
  * 모든 페이지에서 동일한 주문 데이터를 제공
  */
 class OrderModel extends BaseModel
 {
+    // Add this
+    public function setDB($db)
+    {
+        $this->db = $db;
+        return $this;
+    }
     protected $table = 'orders';
     protected $primaryKey = 'id';
+    
     
     
     protected $allowedFields = [
@@ -52,7 +60,102 @@ class OrderModel extends BaseModel
         'completed' => '완료',
         'cancelled' => '취소됨'
     ];
-    
+    public function getOrdersWithItems(array $filters = [], int $limit = null, int $offset = null): array
+    {
+        // Query 1: Get all orders
+        $builder = $this->db->table('orders as o')
+            ->select('o.*, rt.table_number')
+            ->join('restaurant_tables as rt', 'o.table_id = rt.id', 'left');
+
+        // ✅ SEARCH FILTER - Applied BEFORE execution
+        if (!empty($filters['search'])) {
+            $searchTerm = $filters['search'];
+            $searchLike = '%' . $searchTerm . '%';
+            $tableSearch = trim(str_ireplace('table', '', $searchTerm)); // case-insensitive removal
+
+            $builder->groupStart()
+                ->like('o.id', $searchTerm) // maybe exact match intended
+                ->orLike('o.order_number', $searchTerm)
+                ->orLike('o.customer_name', $searchLike)
+                ->orLike('rt.table_number', $tableSearch)
+                ->groupEnd();
+        }
+
+        // Status filter
+        if (!empty($filters['status'])) {
+            $builder->where('o.status', $filters['status']);
+        }
+        
+        // Date filters
+        if (!empty($filters['date_from'])) {
+            $builder->where('o.created_at >=', $filters['date_from']);
+        }
+        if (!empty($filters['date_to'])) {
+            $builder->where('o.created_at <=', $filters['date_to']);
+        }
+        
+        // Exclusion filters
+        if (!empty($filters['exclude_paid'])) {
+            $builder->where('o.payment_status !=', 'paid');
+        }
+        if (!empty($filters['exclude_completed'])) {
+            $builder->where('o.status !=', 'completed');
+        }
+        if (!empty($filters['exclude_cancelled'])) {
+            $builder->where('o.status !=', 'cancelled');
+        }
+
+        // ✅ SORT FILTER - Applied BEFORE execution
+        if (!empty($filters['sort'])) {
+            if ($filters['sort'] === 'oldest') {
+                $builder->orderBy('o.created_at', 'ASC');
+            } else {
+                // default 'newest'
+                $builder->orderBy('o.created_at', 'DESC');
+            }
+        } else {
+            // Default sort if not specified
+            $builder->orderBy('o.created_at', 'DESC');
+        }
+
+        // Pagination
+        if ($limit !== null) {
+            $builder->limit($limit, $offset ?? 0);
+        }
+
+        // ✅ NOW execute query with all filters applied
+        $orders = $builder->get()->getResult();
+
+        if (empty($orders)) {
+            return [];
+        }
+
+        // Query 2: Get ALL items for ALL orders at once (no N+1)
+        $orderIds = array_column($orders, 'id');
+
+        $allItems = $this->db->table('order_items as oi')
+            ->select('oi.*, mi.name as menu_item_name')
+            ->join('menu_items mi', 'oi.menu_item_id = mi.id', 'left')
+            ->whereIn('oi.order_id', $orderIds)
+            ->get()
+            ->getResult();
+
+        // Group items by order_id in PHP
+        $itemsByOrder = [];
+        foreach ($allItems as $item) {
+            $itemsByOrder[$item->order_id][] = $item;
+        }
+
+        // Attach items to each order
+        foreach ($orders as $order) {
+            $order->items = $itemsByOrder[$order->id] ?? [];
+            $order->item_count = count($order->items);
+            $order->guest_count = $order->guest_count ?? null;
+
+        }
+
+        return $orders;
+    }
     /**
      * 통합 주문 데이터 조회 (모든 페이지에서 사용)
      */
@@ -142,6 +245,54 @@ class OrderModel extends BaseModel
         
         return $order;
     }
+    /**
+     * Now includes SEARCH filter for accurate pagination
+     */
+    public function getOrdersCount(array $filters = []): int
+    {
+        $builder = $this->db->table('orders as o')
+            ->select('COUNT(o.id) as cnt')
+            ->join('restaurant_tables as rt', 'o.table_id = rt.id', 'left');
+
+        // SEARCH FILTER - Must match getOrdersWithItems exactly
+        if (!empty($filters['search'])) {
+            $search = '%' . $filters['search'] . '%';
+            $tableSearch = trim(str_replace(['table', 'Table', 'TABLE'], '', $filters['search']));
+            
+            $builder->groupStart()
+                ->like('o.order_number', $filters['search'])
+                ->orLike('o.customer_name', $search)
+                ->orLike('rt.table_number', $tableSearch)  // ← Search just the number
+                ->groupEnd();
+        }
+
+        // Status filter
+        if (!empty($filters['status'])) {
+            $builder->where('o.status', $filters['status']);
+        }
+        
+        // Date filters
+        if (!empty($filters['date_from'])) {
+            $builder->where('o.ordered_at >=', $filters['date_from']);
+        }
+        if (!empty($filters['date_to'])) {
+            $builder->where('o.ordered_at <=', $filters['date_to']);
+        }
+        
+        // Exclusion filters
+        if (!empty($filters['exclude_paid'])) {
+            $builder->where('o.payment_status !=', 'paid');
+        }
+        if (!empty($filters['exclude_completed'])) {
+            $builder->where('o.status !=', 'completed');
+        }
+        if (!empty($filters['exclude_cancelled'])) {
+            $builder->where('o.status !=', 'cancelled');
+        }
+
+        $row = $builder->get()->getRow();
+        return (int)($row->cnt ?? 0);
+    }
     
     /**
      * 주문 상태 업데이트 (프로세스 관리)
@@ -186,6 +337,16 @@ class OrderModel extends BaseModel
                 ->where('order_id', $orderId)
                 ->update(['kitchen_status' => $status]);
         }
+        // AUTO-COMPLETE: if served + paid, push to completed immediately
+        if ($status === 'served') {
+            $order = $this->find($orderId);
+            if ($order && $order->payment_status === 'paid') {
+                $this->update($orderId, [
+                    'status'       => 'completed',
+                    'completed_at' => date('Y-m-d H:i:s'),
+                ]);
+            }
+        }
         
         return $result;
     }
@@ -211,6 +372,7 @@ class OrderModel extends BaseModel
             ->where('table_id', $tableId)
             ->delete();
     }
+    
     
     /**
      * 주문에 아이템 추가

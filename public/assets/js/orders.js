@@ -4,54 +4,710 @@ let allOrderCards = [];
 let currentOrderId = null;
 let currentOrderItems = [];
 let allMenuItems = [];
+let currentSortOrder = 'newest';
+let selectedStatus = 'all';
+let currentSearchQuery = '';
+let dateIndex = {}; // cache: date (YYYY-MM-DD) -> [cardElements]
 $(document).ready(function() {
+    // ✅ SYNC URL PARAMETERS TO JS STATE ON PAGE LOAD (DO THIS FIRST!)
+    const urlParams = new URLSearchParams(window.location.search);
+    
+    // Get sort from URL, default to 'newest'
+    const urlSort = urlParams.get('sort') || 'newest';
+    currentSortOrder = urlSort;
+    
+    // Get status from URL, default to 'all'
+    const urlStatus = urlParams.get('status') || 'all';
+    selectedStatus = urlStatus;
+    
+    // Get search from URL
+    const urlSearch = urlParams.get('search') || '';
+    currentSearchQuery = urlSearch;
+    
+    // Get highlight order ID
+    const highlightOrderId = urlParams.get('order_id');
+    
+    // ✅ UPDATE UI TO MATCH URL STATE
+    if (urlSearch) {
+        $('#orderSearchInput').val(urlSearch);
+        $('#ordersSearch').val(urlSearch);
+    }
+    
+    // Update sort buttons to match URL state
+    const $sortNewestBtn = $('#sortNewestBtn');
+    const $sortOldestBtn = $('#sortOldestBtn');
+    if ($sortNewestBtn.length && $sortOldestBtn.length) {
+        $sortNewestBtn.toggleClass('active', currentSortOrder === 'newest');
+        $sortOldestBtn.toggleClass('active', currentSortOrder === 'oldest');
+        
+        // Add click handlers for sort buttons - AJAX
+        $sortNewestBtn.on('click', function() {
+            if (currentSortOrder === 'newest') return;
+            currentSortOrder = 'newest';
+            $('#sortNewestBtn').addClass('active');
+            $('#sortOldestBtn').removeClass('active');
+            updateFiltersAJAX(1);
+        });
+
+        $sortOldestBtn.on('click', function() {
+            if (currentSortOrder === 'oldest') return;
+            currentSortOrder = 'oldest';
+            $('#sortOldestBtn').addClass('active');
+            $('#sortNewestBtn').removeClass('active');
+            updateFiltersAJAX(1);
+        });
+    }
+    
+    // Update status filter buttons to match URL state
+    $(`input[name="statusFilter"][value="${urlStatus}"]`).prop('checked', true);
+    
+    // Update "Today Only" checkbox
+    const todayParam = urlParams.get('today');
+    $('#filterTodayOnly').prop('checked', todayParam !== '0');
+    
     // Save all order cards on page load (array)
     allOrderCards = $('#orders-list-container > .col-md-6').toArray();
     
+    // Build date index once to support "today only" filtering
+    buildDateIndex();
+    
     // Status filter handler
+    // Status filter handler - RELOAD PAGE WITH STATUS PARAMETER
+    // ========== STATUS FILTER - AJAX (NO REFRESH) ==========
     $('input[name="statusFilter"]').change(function() {
-        const status = $(this).val();
-        filterOrders(status);
+        selectedStatus = $(this).val();
+        updateFiltersAJAX(1);  // Go to page 1
     });
+
+    // Search input (Live Search)
+    const $search1 = $('#orderSearchInput');
+    const $search2 = $('#ordersSearch');
+
+    // Debounced function for live search
+    const liveSearch = debounce(function(query) {
+        if (query.length > 0) {
+            performLiveSearch(query);
+        } else {
+            // Clear search - reload page without search parameter
+            const params = new URLSearchParams(window.location.search);
+            params.delete('search');
+            window.location.href = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
+        }
+    }, 300);
+
+    // Bind to both search inputs with LIVE search
+    if ($search1.length) {
+        $search1.on('input', function() {
+            currentSearchQuery = $(this).val().trim();
+            liveSearch(currentSearchQuery);
+        });
+    }
+    if ($search2.length) {
+        $search2.on('input', function() {
+            currentSearchQuery = $(this).val().trim();
+            liveSearch(currentSearchQuery);
+        });
+    }
+
+    // Keep Enter key for manual trigger
+    $([$search1, $search2]).each(function() {
+        if (this.length) {
+            this.on('keypress', function(e) {
+                if (e.which == 13) { 
+                    const query = $(this).val().trim();
+                    performLiveSearch(query);
+                    e.preventDefault();
+                }
+            });
+        }
+    });
+
+    // Today-only checkbox handler
+    // ========== TODAY ONLY CHECKBOX - AJAX (NO REFRESH) ==========
+    const $today2 = $('#filterTodayOnly');
+    if ($today2.length) {
+        $today2.on('change', function() {
+            showNotification('Today checkbox changed to: ', $(this).is(':checked'));
+            console.log('Today checkbox changed to:', $(this).is(':checked'));
+
+            selectedStatus = 'all';
+            $('input[name="statusFilter"][value="a"]')
+            
+            // Remove old pagination first
+            const container = $('#orders-list-container');
+            container.nextUntil('script').remove();
+            
+            // Then call AJAX
+            updateFiltersAJAX(1);
+        });
+    }
     
     // Handle order highlighting from dashboard link
-    const urlParams = new URLSearchParams(window.location.search);
-    const highlightOrderId = urlParams.get('order_id');
-    
     if (highlightOrderId) {
-        // Scroll to the order
         setTimeout(() => {
             const orderCard = $(`.order-card[data-order-id="${highlightOrderId}"]`);
             if (orderCard.length) {
-                // Add highlight effect
                 orderCard.closest('.col-md-6').addClass('highlight-order');
-                
-                // Scroll to card
                 $('html, body').animate({
                     scrollTop: orderCard.offset().top - 100
                 }, 800);
-                
-                // Remove highlight after 3 seconds
                 setTimeout(() => {
                     orderCard.closest('.col-md-6').removeClass('highlight-order');
                 }, 3000);
-                
-                // Optional: Open the edit modal directly
-                // openEditOrderModal(highlightOrderId, {...});
             }
         }, 300);
     }
 });
+
+// ========== MAIN AJAX FILTER FUNCTION ==========
+function updateFiltersAJAX(page = 1) {
+    const container = $('#orders-list-container');
+    
+    // Build URL params
+    const params = new URLSearchParams();
+    if (currentSearchQuery) params.set('search', currentSearchQuery);
+    params.set('sort', currentSortOrder);
+    if (selectedStatus !== 'all') params.set('status', selectedStatus);
+    params.set('today', $('#filterTodayOnly').is(':checked') ? '1' : '0');
+    params.set('page', page);
+    params.set('per_page', 9); // default
+    
+    // Update URL without reloading
+    window.history.pushState({}, '', window.location.pathname + '?' + params.toString());
+    
+    // ✅ REMOVE OLD PAGINATION (more reliable method)
+    container.nextUntil('script').remove();  // Remove all elements between container and next script
+    
+    // Fetch filtered results
+    $.ajax({
+        url: window.location.pathname + '/search',
+        method: 'GET',
+        data: {
+            search: currentSearchQuery,
+            status: selectedStatus !== 'all' ? selectedStatus : '',
+            sort: currentSortOrder,
+            today: $('#filterTodayOnly').is(':checked') ? '1' : '0',
+            page: page,
+            per_page: 9 // default
+        },
+        dataType: 'json',
+        timeout: 30000,
+        beforeSend: function() {
+            container.html(`
+                <div class="col-12 text-center p-5">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            `);
+        },
+        success: function(response) {
+            if (response.success && response.data && response.data.length > 0) {
+                const html = buildOrderCardsHTML(response.data);
+                container.html(html);
+                allOrderCards = container.find('> .col-md-6').toArray();
+                
+                // Build new pagination
+                const paginationHtml = buildPaginationHTML(
+                    currentSearchQuery,
+                    response.page,
+                    response.total,
+                    response.perPage
+                );
+                
+                if (paginationHtml) {
+                    container.after(paginationHtml);
+                }
+                
+            } else if (response.count === 0) {
+                container.html(`
+                    <div class="col-12 text-center p-5">
+                        <p class="text-muted">
+                            <i class="fas fa-search"></i><br>
+                            No orders found
+                        </p>
+                    </div>
+                `);
+            } else {
+                container.html('<div class="col-12 text-danger text-center p-5">Error loading results</div>');
+            }
+        },
+        error: function(xhr, status, error) {
+            console.error('Filter error:', error);
+            container.html(`
+                <div class="col-12 text-danger text-center p-5">
+                    <i class="fas fa-exclamation-circle"></i> Error loading results
+                </div>
+            `);
+        }
+    });
+}
+
+// ========== PAGINATION CLICK HANDLER ==========
+function paginateAJAX(page) {
+    updateFiltersAJAX(page);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ========== PAGINATION HTML BUILDER ==========
+function buildPaginationHTML(query, currentPage, total, perPage) {
+    const totalPages = Math.ceil(total / perPage);
+    
+    if (totalPages <= 1) return '';
+    
+    let html = `
+        <div class="d-flex flex-column align-items-center gap-3 mt-5">
+            <!-- Page Info Text -->
+            <small class="text-muted">Page ${currentPage} of ${totalPages} — ${total} orders</small>
+            
+            <!-- Pagination Controls -->
+            <nav aria-label="Page navigation">
+                <ul class="pagination mb-0">
+    `;
+    
+    // Previous button
+    if (currentPage > 1) {
+        html += `<li class="page-item">
+            <a href="#" onclick="paginateAJAX(${currentPage - 1}); return false;" class="page-link">Previous</a>
+        </li>`;
+    } else {
+        html += `<li class="page-item disabled"><span class="page-link">Previous</span></li>`;
+    }
+    
+    // Page numbers (show 5 pages max, centered around current)
+    const start = Math.max(1, currentPage - 2);
+    const end = Math.min(totalPages, currentPage + 2);
+    
+    // First page (if not in range)
+    if (start > 1) {
+        html += `<li class="page-item"><a href="#" onclick="paginateAJAX(1); return false;" class="page-link">1</a></li>`;
+        if (start > 2) html += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+    }
+    
+    // Middle pages
+    for (let i = start; i <= end; i++) {
+        const active = i === currentPage ? 'active' : '';
+        html += `<li class="page-item ${active}">
+            <a href="#" onclick="paginateAJAX(${i}); return false;" class="page-link">${i}</a>
+        </li>`;
+    }
+    
+    // Last page (if not in range)
+    if (end < totalPages) {
+        if (end < totalPages - 1) html += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+        html += `<li class="page-item"><a href="#" onclick="paginateAJAX(${totalPages}); return false;" class="page-link">${totalPages}</a></li>`;
+    }
+    
+    // Next button
+    if (currentPage < totalPages) {
+        html += `<li class="page-item">
+            <a href="#" onclick="paginateAJAX(${currentPage + 1}); return false;" class="page-link">Next</a>
+        </li>`;
+    } else {
+        html += `<li class="page-item disabled"><span class="page-link">Next</span></li>`;
+    }
+    
+    html += `
+                </ul>
+            </nav>
+        </div>
+    `;
+    
+    return html;
+}
+function performLiveSearch(query) {
+    if (!query || query.length === 0) {
+        return;
+    }
+
+    const container = $('#orders-list-container');
+    const page = new URLSearchParams(window.location.search).get('page') || 1; // Get current page
+    
+    $.ajax({
+        url: window.location.pathname + '/search',
+        method: 'GET',
+        data: {
+            search: query,
+            page: page,  // ✅ Include page number
+            per_page: 15, // ✅ Match your perPage setting
+            sort: currentSortOrder,
+            status: selectedStatus !== 'all' ? selectedStatus : '',
+            today: $('#filterTodayOnly').is(':checked') ? '1' : '0'
+        },
+        dataType: 'json',
+        timeout: 5000,
+        beforeSend: function() {
+            container.html(`
+                <div class="col-12 text-center p-5">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Searching...</span>
+                    </div>
+                    <p class="mt-2 text-muted">Searching for "<strong>${escapeHtml(query)}</strong>"...</p>
+                </div>
+            `);
+        },
+        success: function(response) {
+            if (response.success && response.data && response.data.length > 0) {
+                const html = buildOrderCardsHTML(response.data);
+                container.html(html);
+                allOrderCards = container.find('> .col-md-6').toArray();
+                
+                // ✅ Remove old pagination if exists
+                container.next('nav').remove();
+                
+                // ✅ Build pagination with search query
+                const paginationHtml = buildPaginationHTML(
+                    query, 
+                    response.page, 
+                    response.total, 
+                    response.perPage
+                );
+                
+                if (paginationHtml) {
+                    container.after(paginationHtml);
+                }
+                
+                showNotification(`Found ${response.count} orders matching "${query}"`, 'info');
+                
+            } else if (response.count === 0) {
+                container.html(`
+                    <div class="col-12 text-center p-5">
+                        <p class="text-muted">
+                            <i class="fas fa-search"></i><br>
+                            No orders found matching "<strong>${escapeHtml(query)}</strong>"
+                        </p>
+                    </div>
+                `);
+            } else {
+                container.html('<div class="col-12 text-danger text-center p-5">Error loading results</div>');
+            }
+        },
+        error: function(xhr, status, error) {
+            console.error('Search error:', error);
+            container.html(`
+                <div class="col-12 text-danger text-center p-5">
+                    <i class="fas fa-exclamation-circle"></i> Search failed. Please try again.
+                </div>
+            `);
+        }
+    });
+}
+
+// Build HTML from order data (keeps HTML out of controller!)
+function buildOrderCardsHTML(orders) {
+    if (!orders || orders.length === 0) {
+        return '<div class="col-12 text-center p-5 text-muted">No orders found.</div>';
+    }
+
+    let html = '';
+
+    orders.forEach(order => {
+        // Determine status badge colors
+        const statusColors = {
+            'pending': 'warning',
+            'preparing': 'info',
+            'ready': 'success',
+            'served': 'dark',
+            'completed': 'secondary',
+            'cancelled': 'danger',
+            'created': 'secondary',
+            'confirmed': 'primary'
+        };
+
+        const workflowClass = statusColors[order.status] || 'secondary';
+        const workflowText = capitalizeFirst(order.status);
+
+        // Payment badge (if paid)
+        const paymentBadge = (order.payment_status === 'paid' && order.status !== 'completed')
+            ? `<span class="badge payment-badge bg-success">Paid</span>`
+            : '';
+
+        // Format order time
+        const orderDate = new Date(order.ordered_at || order.created_at);
+        const orderTime = orderDate.toLocaleTimeString('en-US', { 
+            hour: '2-digit', 
+            minute: '2-digit',
+            hour12: true 
+        });
+
+        // Build items list
+        const itemsHTML = order.items.map(item => `
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="small">${escapeHtml(item.menu_item_name || item.item_name)} x${item.quantity}</span>
+                <span class="small">₱${parseFloat(item.unit_price || 0).toFixed(2)}</span>
+            </div>
+        `).join('');
+
+        // Build action buttons
+        let actionButtons = '';
+        if (order.status === 'created') {
+            actionButtons = `<button class="btn btn-sm btn-outline-secondary" onclick="confirmOrder(${order.id})">
+                <i class="fas fa-check"></i> Confirm
+            </button>`;
+        } else if (order.status === 'pending') {
+            actionButtons = `<button class="btn btn-sm btn-outline-info" onclick="startPreparing(${order.id})">
+                <i class="fas fa-play"></i> Start
+            </button>`;
+        } else if (order.status === 'preparing') {
+            actionButtons = `<button class="btn btn-sm btn-outline-success" onclick="markReady(${order.id})">
+                <i class="fas fa-check"></i> Ready
+            </button>`;
+        } else if (order.status === 'ready') {
+            actionButtons = `<button class="btn btn-sm btn-outline-secondary" onclick="markServed(${order.id})">
+                <i class="fas fa-check-circle"></i> Served
+            </button>`;
+        }
+
+        // Build card HTML
+        html += `
+            <div class="col-md-6 col-lg-4 mb-3">
+                <div class="card order-card" 
+                    data-order-id="${order.id}" 
+                    data-status="${order.status}"
+                    data-payment-status="${order.payment_status}"
+                    data-created-at="${order.ordered_at || order.created_at}"
+                    data-order-number="${order.id}"
+                    data-table-id="${order.table_id || ''}"
+                    data-customer="${escapeHtml(order.customer_name || '')}">
+
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0">Order #${order.order_number}</h6>
+                        <div class="d-flex gap-1">
+                            <span class="badge status-badge bg-${workflowClass}">
+                                ${workflowText}
+                            </span>
+                            ${paymentBadge}
+                        </div>
+                    </div>
+
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-8">
+                                <p class="mb-1"><strong>Table ${order.table_id || 'N/A'}</strong></p>
+                                <p class="mb-1 text-muted small">${order.guest_count || 'N/A'} guests</p>
+                                <p class="mb-1 text-muted small">Ordered: ${orderTime}</p>
+                            </div>
+                            <div class="col-4 text-end">
+                                <h6 class="text-primary mb-0">
+                                    ₱${parseFloat(order.total_amount || 0).toFixed(2)}
+                                </h6>
+                            </div>
+                        </div>
+
+                        <hr class="my-2">
+
+                        <div class="order-items">
+                            ${itemsHTML}
+                        </div>
+
+                        <div class="mt-3">
+                            <div class="btn-group w-100">
+                                ${actionButtons}
+                                <button class="btn btn-sm btn-outline-primary" onclick="viewOrderWithEdit(${order.id})">
+                                    <i class="fas fa-eye"></i> View
+                                </button>
+                                <button class="btn btn-sm btn-outline-info" onclick="reprintReceipt(${order.id})">
+                                    <i class="fas fa-print"></i> Receipt
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+
+    return html;
+}
+
+// Helper to capitalize first letter
+function capitalizeFirst(str) {
+    return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+
+// Update pagination info dynamically
+function updatePaginationInfo(pagination) {
+    const paginationContainer = $('.d-flex.justify-content-between.align-items-center.mt-3');
+    if (paginationContainer.length && pagination.html) {
+        paginationContainer.html(pagination.html);
+    }
+}
+function showNotification(message, type = 'info') {
+    // Map type to Bootstrap alert class
+    const classMap = {
+        success: 'alert-success',
+        error:   'alert-danger',
+        info:    'alert-info',
+        warning: 'alert-warning'
+    };
+    const alertClass = classMap[type] || 'alert-info';
+
+    const alertHtml = `
+        <div class="alert ${alertClass} alert-dismissible fade show position-fixed"
+             style="top: 20px; right: 20px; z-index: 9999; min-width: 250px;">
+            ${message}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>`;
+
+    const $alert = $(alertHtml).appendTo('body');
+    setTimeout(() => $alert.alert('close'), 3000);
+}
 function filterOrders(status) {
+    // Store selection and run unified filter (keeps existing behavior but composes with search/today/sort)
+    selectedStatus = status;
+    applyCombinedFilters();
+}
+
+// Debounce helper
+function debounce(fn, wait) {
+    let t;
+    return function() {
+        const args = arguments;
+        clearTimeout(t);
+        t = setTimeout(() => fn.apply(this, args), wait);
+    };
+}
+
+// Build a date -> cards index once at load to avoid recomputing each checkbox toggle
+function buildDateIndex() {
+    dateIndex = {};
     allOrderCards.forEach(card => {
-        const cardStatus = $(card).find('.order-card').attr('data-status');
-        
-        if (status === 'all' || cardStatus === status) {
+        const $card = $(card).find('.order-card');
+        // Prefer data-created-at attribute (ISO date/time) else try to find element
+        let created = $card.attr('data-created-at');
+        if (!created) {
+            const text = $card.find('.order-created-at').text();
+            created = text || '';
+        }
+
+        const d = parseCardDate(created);
+        if (!d) return;
+        const key = d.toISOString().slice(0,10); // YYYY-MM-DD
+        if (!dateIndex[key]) dateIndex[key] = [];
+        dateIndex[key].push(card);
+    });
+}
+
+function parseCardDate(value) {
+    if (!value) return null;
+    // If already ISO-ish, try Date parse
+    const d = new Date(value);
+    if (!isNaN(d.getTime())) return d;
+
+    // Try to extract yyyy-mm-dd with regex
+    const m = value.match(/(\d{4}-\d{2}-\d{2})/);
+    if (m) return new Date(m[1]);
+
+    return null;
+}
+
+// Apply status + search + today-only combined filter
+function applyCombinedFilters() {
+    const status    = selectedStatus || 'all';
+    const todayOnly = $('#filterTodayOnly').is(':checked');
+    const query     = (currentSearchQuery || '').toLowerCase();
+
+    // ✅ Local date string YYYY-MM-DD (avoids UTC mismatch)
+    const now       = new Date();
+    const localToday = now.getFullYear() + '-' +
+                       String(now.getMonth() + 1).padStart(2, '0') + '-' +
+                       String(now.getDate()).padStart(2, '0');
+
+    allOrderCards.forEach(card => {
+        const $card         = $(card).find('.order-card');
+        const workflowStatus = $card.attr('data-status');
+        const paymentStatus  = $card.attr('data-payment-status');
+        const orderedAt      = $card.attr('data-created-at') || '';
+        const orderNum       = $card.attr('data-order-number') || '';
+        const tableId        = $card.attr('data-table-id')    || '';
+        const customer       = $card.attr('data-customer')    || '';
+
+        // Status filter
+        let statusOk = false;
+        if (status === 'all')       statusOk = true;
+        else if (status === 'paid') statusOk = paymentStatus === 'paid';
+        else                        statusOk = workflowStatus === status;
+
+        // ✅ Today filter — simple string startsWith, no timezone issues
+        const dateOk = todayOnly ? orderedAt.startsWith(localToday) : true;
+
+        // Search filter
+        const searchOk = query
+            ? (orderNum.toLowerCase().includes(query)
+            || tableId.toString().includes(query)
+            || customer.toLowerCase().includes(query))
+            : true;
+
+        if (statusOk && dateOk && searchOk) {
             $(card).show();
         } else {
             $(card).hide();
         }
     });
+
+    sortOrders(currentSortOrder);
+}
+
+// Backwards-compatible functions used by inline handlers in orders.php
+function applyOrderFilters() {
+    // If first argument is true, do a server reload to apply global filters (used by Today checkbox)
+    const args = Array.prototype.slice.call(arguments);
+    const reload = !!args[0];
+
+    if (reload) {
+        // Build query params preserving status and per_page, reset to page=1
+        const params = new URLSearchParams(window.location.search);
+        const todayChecked = $('#filterTodayOnly').length ? $('#filterTodayOnly').is(':checked') : ($('#todayOnlyCheckbox').length ? $('#todayOnlyCheckbox').is(':checked') : true);
+        params.set('today', todayChecked ? '1' : '0');
+        // Preserve status if selected
+        const status = $('input[name="statusFilter"]:checked').val();
+        if (status) params.set('status', status);
+        // Reset to first page when changing filter
+        params.set('page', '1');
+        // Keep per_page if present
+        // Navigate to new URL
+        const base = window.location.pathname;
+        window.location.href = base + '?' + params.toString();
+        return;
+    }
+
+    const v1 = $('#ordersSearch').length ? $('#ordersSearch').val() : '';
+    const v2 = $('#orderSearchInput').length ? $('#orderSearchInput').val() : '';
+    currentSearchQuery = (v1 || v2 || '').trim().toLowerCase();
+    applyCombinedFilters();
+}
+
+function setOrderSort(order) {
+    currentSortOrder = order;
+    $('#sortNewestBtn').toggleClass('active', order === 'newest');
+    $('#sortOldestBtn').toggleClass('active', order === 'oldest');
+    sortOrders(order);
+}
+
+// Sort order cards under #orders-list-container by created date or fallback to order id
+function sortOrders(order) {
+    const container = $('#orders-list-container');
+    if (!container.length) return;
+
+    const items = container.children('.col-md-6').get();
+
+    items.sort((a,b) => {
+        const acard = $(a).find('.order-card');
+        const bcard = $(b).find('.order-card');
+
+        const ad = parseCardDate(acard.attr('data-created-at')) || new Date(parseInt(acard.attr('data-order-id')) || 0);
+        const bd = parseCardDate(bcard.attr('data-created-at')) || new Date(parseInt(bcard.attr('data-order-id')) || 0);
+
+        if (order === 'oldest') {
+            return ad - bd;
+        }
+        // newest default
+        return bd - ad;
+    });
+
+    // Re-append in sorted order
+    items.forEach(it => container.append(it));
 }
 // ✅ ADD THESE HELPER FUNCTIONS (before openEditOrderModal)
 function getOrderTypeDisplay(orderType) {
@@ -276,87 +932,124 @@ function escapeHtml(text) {
     return text.replace(/[&<>"']/g, m => map[m]);
 }
 function markReady(orderId) {
-    if (confirm('Mark order #' + orderId + ' as ready?')) {
-        $.ajax({
-            url: OrdersConfig.urls.updateStatus,
-            method: 'POST',
-            data: {
-                order_id: orderId,
-                status: 'ready'
-            },
-        success: function (response) {
-        // Update UI
-        // 1. Update Card
-        const orderCard = $(`.order-card[data-order-id="${orderId}"]`);
-        // 2. Update Badge
-        orderCard.find('.badge')
-            .removeClass('bg-info')
-            .addClass('bg-success')
-            .text('Ready');
-        // 3. Update Data Attribute
-        orderCard.attr('data-status', 'ready');
+    if (!confirm('Mark order #' + orderId + ' as ready?')) return;
 
-        // 4. Update buttons
-        const buttonGroup = orderCard.find('.btn-group');
-        buttonGroup.html(`
-            <button class="btn btn-sm btn-outline-secondary" onclick="markServed(${orderId})">
-                <i class="fas fa-check-circle"></i> Served
-            </button>
-            <button class="btn btn-sm btn-outline-primary" onclick="viewOrderWithEdit(${orderId})">
-                <i class="fas fa-eye"></i> View
-            </button>
-        `);
+    $.ajax({
+        url: OrdersConfig.urls.updateStatus,
+        method: 'POST',
+        data: {
+            order_id: orderId,
+            status: 'ready'
         },
-        error:function(xhr) {
-            alert('Error: ' + (xhr.responseJSON ? xhr.responseJSON .error : 'Server Error'));
-            }
-        });
-    }
+        success: function (response) {
+
+            const orderCard = $(`.order-card[data-order-id="${orderId}"]`);
+            const paymentStatus = orderCard.attr('data-payment-status');
+
+            // Update badge
+            orderCard.find('.status-badge')
+                .removeClass('bg-warning bg-info bg-success bg-secondary')
+                .addClass('bg-success')
+                .text('Ready');
+
+            // Update workflow status ONLY
+            orderCard.attr('data-status', 'ready')
+                .data('status', 'ready');
+            // Update buttons
+            orderCard.find('.btn-group').html(`
+                <button class="btn btn-sm btn-outline-secondary" onclick="markServed(${orderId})">
+                    <i class="fas fa-check-circle"></i> Served
+                </button>
+                <button class="btn btn-sm btn-outline-primary" onclick="viewOrderWithEdit(${orderId})">
+                    <i class="fas fa-eye"></i> View
+                </button>
+            `);
+
+            showNotification('Order #' + orderId + ' marked as ready!', 'success');
+        },
+        error: function(xhr) {
+            alert('Error: ' + (xhr.responseJSON ? xhr.responseJSON.error : 'Server Error'));
+        }
+    });
 }
 
+// Created → Pending
+function confirmOrder(orderId) {
+    if (!confirm(`Confirm order #${orderId}?`)) return;
 
-function startPreparing(orderId) {
-    if (confirm('Start preparing order #' + orderId + '?')) {
-       $.ajax({
-            url: OrdersConfig.urls.updateStatus,
-            method: 'POST',
-            data: {
-                order_id: orderId,
-                status: 'preparing'
-            },
-        success: function (response) {
-        // Update UI
-        // 1. Update Card
-        const orderCard = $(`.order-card[data-order-id="${orderId}"]`);
-        // 2. Update Badge
-        orderCard.find('.badge')
-        .removeClass('bg-warning')
-        .addClass('bg-info')
-        .text('Preparing');
-        // 3. Update Data Attribute
-        // Use both so the attribute AND jQuery cache stay in sync:
-        orderCard.attr('data-status', 'preparing').data('status', 'preparing');
-        
-        // 4. Update buttons
-        const buttonGroup = orderCard.find('.btn-group');
-        buttonGroup.html(`
-            <button class="btn btn-sm btn-outline-success" onclick="markReady(${orderId})">
-                <i class="fas fa-check"></i> Ready
-            </button>
-            <button class="btn btn-sm btn-outline-primary" onclick="viewOrderWithEdit(${orderId})"
->
-                <i class="fas fa-eye"></i> View
-            </button>
-        `);
+    $.ajax({
+        url: OrdersConfig.urls.updateStatus,
+        method: 'POST',
+        data: { order_id: orderId, status: 'pending' },
+        success: function(response) {
+            const orderCard = $(`.order-card[data-order-id="${orderId}"]`);
+
+            orderCard.find('.status-badge')
+                .removeClass('bg-secondary bg-warning bg-info bg-success bg-dark bg-danger')
+                .addClass('bg-warning')
+                .text('Pending');
+
+            orderCard.attr('data-status', 'pending');
+
+            orderCard.find('.btn-group').html(`
+                <button class="btn btn-sm btn-outline-info" onclick="startPreparing(${orderId})">
+                    <i class="fas fa-play"></i> Start
+                </button>
+                <button class="btn btn-sm btn-outline-primary" onclick="viewOrderWithEdit(${orderId})">
+                    <i class="fas fa-eye"></i> View
+                </button>
+                <button class="btn btn-sm btn-outline-info" onclick="reprintReceipt(${orderId})">
+                    <i class="fas fa-print"></i> Receipt
+                </button>
+            `);
+
+            showNotification(`Order #${orderId} confirmed!`, 'success');
         },
-        error:function(xhr) {
-            alert('Error: ' + (xhr.responseJSON ? xhr.responseJSON .error : 'Server Error'));
-            }
-        });
-    }
+        error: function(xhr) {
+            alert('Error: ' + (xhr.responseJSON?.error ?? 'Server Error'));
+        }
+    });
+}
+
+// Pending → Preparing
+function startPreparing(orderId) {
+    if (!confirm(`Start preparing order #${orderId}?`)) return;
+
+    $.ajax({
+        url: OrdersConfig.urls.updateStatus,
+        method: 'POST',
+        data: { order_id: orderId, status: 'preparing' },
+        success: function(response) {
+            const orderCard = $(`.order-card[data-order-id="${orderId}"]`);
+
+            orderCard.find('.status-badge')
+                .removeClass('bg-secondary bg-warning bg-info bg-success bg-dark bg-danger')
+                .addClass('bg-info')
+                .text('Preparing');
+
+            orderCard.attr('data-status', 'preparing');
+
+            orderCard.find('.btn-group').html(`
+                <button class="btn btn-sm btn-outline-success" onclick="markReady(${orderId})">
+                    <i class="fas fa-check"></i> Ready
+                </button>
+                <button class="btn btn-sm btn-outline-primary" onclick="viewOrderWithEdit(${orderId})">
+                    <i class="fas fa-eye"></i> View
+                </button>
+                <button class="btn btn-sm btn-outline-info" onclick="reprintReceipt(${orderId})">
+                    <i class="fas fa-print"></i> Receipt
+                </button>
+            `);
+
+            showNotification(`Order #${orderId} is now being prepared!`, 'success');
+        },
+        error: function(xhr) {
+            alert('Error: ' + (xhr.responseJSON?.error ?? 'Server Error'));
+        }
+    });
 }
 function markServed(orderId) {
-    if (confirm('Mark order #' + orderId + ' as served?')) {
+    if (confirm('Mark order # ' + orderId + ' as served?')) {
         $.ajax({
             url: OrdersConfig.urls.updateStatus,
             method: 'POST',
@@ -366,63 +1059,29 @@ function markServed(orderId) {
             },
             success: function (response) {
                 const orderCard = $(`.order-card[data-order-id="${orderId}"]`);
-                
-                // Reload order details to check payment status
-                $.ajax({
-                    url: `<?= base_url("restaurant/{$tenant_slug}/order-details") ?>/${orderId}`,
-                    method: 'GET',
-                    success: function(resp) {
-                        const order = resp.order;
-                        let badgeText = 'Served';
-                        let badgeClass = 'success';
-                        let showPaymentButton = true;
-                        
-                        // Check if both served AND paid
-                        if (order.payment_status === 'paid') {
-                            badgeText = 'Completed ✓';
-                            badgeClass = 'success';
-                            showPaymentButton = false;
-                        }
-                        
-                        // Update badge
-                        orderCard.find('.badge')
-                            .removeClass('bg-warning bg-info bg-secondary')
-                            .addClass(`bg-${badgeClass}`)
-                            .text(badgeText);
-                        
-                        // Update data attribute
-                        orderCard.attr('data-status', order.payment_status === 'paid' ? 'completed' : 'served');
-                        
-                        // Update buttons
-                        const buttonGroup = orderCard.find('.btn-group');
-                        let buttonHtml = `
-                            <button class="btn btn-sm btn-outline-primary" onclick="viewOrderWithEdit(${orderId})">
-                                <i class="fas fa-eye"></i> View
-                            </button>
-                        `;
-                        
-                        if (showPaymentButton && order.payment_status !== 'paid') {
-                            buttonHtml += `
-                                <button class="btn btn-sm btn-outline-primary" onclick="proceedToPayment(${orderId})">
-                                    <i class="fas fa-credit-card"></i> Payment
-                                </button>
-                            `;
-                        }
-                        
-                        buttonHtml += `
-                            <button class="btn btn-sm btn-outline-info" onclick="reprintReceipt(${orderId})">
-                                <i class="fas fa-print"></i> Receipt
-                            </button>
-                        `;
-                        
-                        buttonGroup.html(buttonHtml);
-                        
-                        showNotification('Order marked as served', 'success');
-                    },
-                    error: function() {
-                        showNotification('Error refreshing order status', 'error');
-                    }
-                });
+                const paymentStatus = orderCard.attr('data-payment-status');
+
+                let newStatus = 'served';
+
+                orderCard.attr('data-status', 'served');
+
+                orderCard.find('.status-badge')
+                    .removeClass('bg-warning bg-info bg-success bg-secondary')
+                    .addClass('bg-dark')
+                    .text('Served');;
+
+            showNotification('Order #' + orderId + ' updated!', 'success');
+
+                // Update buttons
+                orderCard.find('.btn-group').html(`
+                    <button class="btn btn-sm btn-outline-primary" onclick="viewOrderWithEdit(${orderId})">
+                        <i class="fas fa-eye"></i>View
+                    </button>
+                     <button class="btn btn-sm btn-outline-info" onclick="reprintReceipt(${orderId})">
+                        <i class="fas fa-print"></i> Receipt
+                    </button>
+                    `);
+                    showNotification('Order #' + orderId + ' marked as served!', 'success');
             },
             error: function(xhr) {
                 alert('Error: ' + (xhr.responseJSON ? xhr.responseJSON.error : 'Server Error'));

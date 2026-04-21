@@ -195,6 +195,9 @@
                                        placeholder="0.00" step="0.01" min="0" required>
                             </div>
                             <small class="text-muted">Minimum: ₱<span id="minimumAmount"><?= number_format($order->total_amount, 2) ?></span></small>
+                            <small class="text-muted d-block mt-1" id="autoFillNote" style="display:none;">
+                                <i class="fas fa-info-circle"></i> Amount auto-set for non-cash payments
+                            </small>
                             
                             <div class="mt-2 d-grid gap-1" style="grid-template-columns: repeat(3, 1fr);">
                                 <button type="button" class="btn btn-sm btn-outline-primary quick-amount" data-amount="20">₱20</button>
@@ -302,6 +305,7 @@
                                 <p class="mb-0"><strong>₱<span id="successAmountReceived">0.00</span></strong></p>
                             </div>
                         </div>
+                        
                         
                         <div id="successDiscountRow" style="display: none;">
                             <div class="row mb-3">

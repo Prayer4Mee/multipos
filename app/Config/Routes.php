@@ -36,6 +36,7 @@ $routes->group('restaurant/(:segment)', function($routes) {
     $routes->get('kitchen', 'Restaurant\Kitchen::index');
     $routes->get('kitchen/ajaxOrders', 'Restaurant\Kitchen::ajaxOrders');
     $routes->post('kitchen/updateOrderStatus', 'Restaurant\Kitchen::updateOrderStatus');
+    $routes->get('kitchen/orders', 'Restaurant\Kitchen::orders'); // new?
     //other plain dashboard routes
     
     $routes->get('orders', 'Restaurant\Dashboard::orders');
@@ -90,19 +91,7 @@ $routes->group('restaurant/(:segment)', function($routes) {
     // $routes->get('order-details/(:num)', 'OrderApi::orderDetails/$1');
     $routes->get('order-api-test', 'OrderApi::test');
 
-    // $routes->post('update-order-status', 'OrderApi::updateOrderStatus');
-    // Ito yung sa POS System na makikita mo yung details! Ito rin responsible for editing!
-    // Update Order Details with new menu items or delete menu items
-    // OrderController.php route - updating current order!
-    $routes->post('menu-items', 'Restaurant\OrderController::getMenuItems');
-    $routes->post('add-order-item', 'Restaurant\OrderController::addOrderItem');
-    $routes->post('delete-order-item', 'Restaurant\OrderController::deleteOrderItem');
-    $routes->post('update-order-status', 'Restaurant\OrderController::updateOrderStatus');
-    $routes->post('update-order-type', 'Restaurant\OrderController::updateOrderType');
-    $routes->post('new-order', 'Restaurant\OrderController::createOrder/$1'); // Create Order
-    $routes->get('available-tables', 'Restaurant\OrderController::getAvailableTables');
-    $routes->post('update-order-table', 'Restaurant\OrderController::updateOrderTable');
-    $routes->post('clear-order-table', 'Restaurant\OrderController::clearOrderTable');
+    
     
 
     // Payment routes
@@ -121,11 +110,29 @@ $routes->group('restaurant/(:segment)', function($routes) {
     $routes->get('pos', 'Restaurant\Pos::pos');
     $routes->get('new-order', 'Restaurant\Pos::newOrder'); // New Order page
     $routes->post('create-order', 'Restaurant\Pos::createOrder');
-    $routes->get('current-orders', 'Restaurant\Pos::currentOrders/$1'); // Current Orders API
-    $routes->get('order-details/(:num)', 'Restaurant\Pos::orderDetails/$2'); // POS AJAX/API
     $routes->get('paid-orders', 'Restaurant\Pos::paidOrders');  // Print Receipt button
+    // Left Side of the POS System
+    $routes->get('current-orders', 'Restaurant\Pos::currentOrders/$1'); // Current Orders API
     
-     
+    // $routes->post('update-order-status', 'OrderApi::updateOrderStatus');
+    // Ito yung sa POS System na makikita mo yung details! Ito rin responsible for editing!
+    // Update Order Details with new menu items or delete menu items
+    // OrderController.php route - updating current order!
+    $routes->post('menu-items', 'Restaurant\OrderController::getMenuItems');
+    $routes->post('add-order-item', 'Restaurant\OrderController::addOrderItem');
+    $routes->post('delete-order-item', 'Restaurant\OrderController::deleteOrderItem');
+    $routes->post('update-order-status', 'Restaurant\OrderController::updateOrderStatus');
+    $routes->post('update-order-type', 'Restaurant\OrderController::updateOrderType');
+    $routes->post('new-order', 'Restaurant\OrderController::createOrder/$1'); // Create Order
+    $routes->get('available-tables', 'Restaurant\OrderController::getAvailableTables');
+    $routes->post('update-order-table', 'Restaurant\OrderController::updateOrderTable');
+    $routes->post('clear-order-table', 'Restaurant\OrderController::clearOrderTable');
+    // Dashboard connection
+    $routes->get('orders/search', 'Restaurant\Dashboard::search');
+    
+    // Right Side of the POS System
+    $routes->get('order-details/(:num)', 'Restaurant\OrderController::orderDetails/$2'); // POS AJAX/API
+
 
     // Auth routes
     $routes->get('login', 'Auth::login');

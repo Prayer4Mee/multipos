@@ -50,7 +50,7 @@ $(document).ready(function () {
 });
 
 // ============================================================
-// CURRENT ORDERS
+// CURRENT ORDERS - left side
 // ============================================================
 function loadCurrentOrders() {
     console.log('Loading current orders...');

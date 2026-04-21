@@ -2,6 +2,7 @@
 // =====================================
 // app/Views/kitchen/orders/index.php
 // =====================================
+// Currently not being used
 ?>
 <?= $this->extend('layouts/main') ?>
 

@@ -3,6 +3,7 @@
 // Kitchen Display System View
 // app/Views/kitchen/display/index.php
 // ============================================================================
+// A quick explanation: The list of orders? This is that file~
 ?>
 <?= $this->extend('layouts/main') ?>
 
@@ -225,7 +226,7 @@ if (!isset($tenant)) {
                         <div class="card-body py-5">
                             <i class="fas fa-check-circle fa-4x text-success mb-3"></i>
                             <h4>No Pending Orders</h4>
-                            <p class="text-muted">All orders are complete! Great job! 🎉</p>
+                            <p class="text-muted">All orders are complete! InCrEdiBlE job! 🎉</p>
                             <small class="text-info">New orders will appear here automatically</small>
                         </div>
                     </div>

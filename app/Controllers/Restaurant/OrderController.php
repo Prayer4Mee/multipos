@@ -44,7 +44,70 @@ class OrderController extends BaseRestaurantController
             return $this->jsonResponse(['error' => $e->getMessage()], 500);
         }
     }
-    
+    // To check Order Details when you click and show you the details on the right side
+    public function orderDetails($orderId)
+    {
+        if (!$this->request->isAJAX()) {
+            return $this->response->setJSON(['error' => 'Invalid request method'])->setStatusCode(400);
+        }
+        
+        try {
+            // Get order details
+            $order = $this->tenantDb->table('orders')
+                            ->where('id', $orderId)
+                            ->get()
+                            ->getRow();
+
+            log_message('info', "Order found: " . ($order ? "YES" : "NO"));
+            if (!$order) {
+                return $this->response->setJSON(['error' => 'Order not found'])->setStatusCode(404);
+            }
+
+            // ============================================
+            // Get table number separately (if table_id exists)
+            // ============================================
+            if ($order->table_id) {
+                $table = $this->tenantDb->table('restaurant_tables')
+                                    ->where('id', $order->table_id)
+                                    ->get()
+                                    ->getRow();
+                
+                if ($table) {
+                    $order->table_number = $table->table_number;
+                } else {
+                    $order->table_number = null;
+                }
+            } else {
+                $order->table_number = null;
+            }
+            log_message('info', "Table number: " . ($order->table_number ?? 'NULL'));
+
+            // ============================================
+            // Get order items
+            // ============================================
+            $order->items = $this->tenantDb->table('order_items as oi')
+                                    ->select('oi.*, mi.name as menu_item_name')
+                                    ->join('menu_items mi', 'oi.menu_item_id = mi.id', 'left')
+                                    ->where('oi.order_id', $orderId)
+                                    ->get()
+                                    ->getResult();
+            
+            // DEBUG LOGS (BEFORE return!)
+            log_message('info', "Items Count: " . count($order->items));
+            log_message('info', "Items Data: " . json_encode($order->items));
+
+            // RETURN (after all logs!)
+            return $this->response->setJSON([
+                'success' => true,
+                'order' => $order
+            ]);
+
+        } catch (\Exception $e) {
+            log_message('error', 'Failed to get order details: ' . $e->getMessage());
+            log_message('error', 'Exception trace: ' . $e->getTraceAsString());
+            return $this->response->setJSON(['error' => 'Failed to load order details'])->setStatusCode(500);
+        }
+    }
     /**
      * 주문 상세 조회
      */
@@ -389,7 +452,7 @@ class OrderController extends BaseRestaurantController
     //         return $this->jsonResponse(['error' => $e->getMessage()], 500);
     //     }
     // }
-     // /**
+    // /**
     //  * 주문 상태 업데이트
     //  */
     /**
@@ -407,12 +470,30 @@ class OrderController extends BaseRestaurantController
         try {
             $this->tenantDb->transStart();
 
+             // make use of the timestamps in the db
+            $timestampMap = [
+                'ready'     => 'ready_at',
+                'served'    => 'served_at',
+                'completed' => 'completed_at',
+            ];
+
             $updateData = ['status' => $status];
             
-            if ($status === 'completed') {
-                $updateData['completed_at'] = date('Y-m-d H:i:s');
-            } elseif ($status === 'ready') {
-                $updateData['ready_at'] = date('Y-m-d H:i:s');
+            if (isset($timestampMap[$status])) {
+                $updateData[$timestampMap[$status]] = date('Y-m-d H:i:s');
+            }
+            
+            // Auto-complete: being marked served but payment already done
+            if ($status === 'served') {
+                $order = $this->tenantDb->table('orders')
+                    ->where('id', $orderId)
+                    ->get()
+                    ->getRow();
+
+                if ($order && $order->payment_status === 'paid') {
+                    $updateData['status']       = 'completed';
+                    $updateData['completed_at'] = date('Y-m-d H:i:s');
+                }
             }
 
             // Update orders table
@@ -430,17 +511,17 @@ class OrderController extends BaseRestaurantController
                           ->where('order_id', $orderId)
                           ->update(['kitchen_status' => $status]);
 
-            // If order is completed, update table status to available
-            if ($status === 'completed') {
-                $order = $this->tenantDb->table('orders')
-                                      ->where('id', $orderId)
-                                      ->get()
-                                      ->getRow();
-                
+            // ✅ Release table when order is completed
+            if ($updateData['status'] === 'completed') {
+                $order = $order ?? $this->tenantDb->table('orders')
+                    ->where('id', $orderId)
+                    ->get()
+                    ->getRow();
+
                 if ($order && $order->table_id) {
                     $this->tenantDb->table('restaurant_tables')
-                                  ->where('id', $order->table_id)
-                                  ->update(['status' => 'available']);
+                                ->where('id', $order->table_id)
+                                ->update(['status' => 'available']);
                 }
             }
 
@@ -453,6 +534,7 @@ class OrderController extends BaseRestaurantController
             return $this->response->setJSON([
                 'success' => true,
                 'message' => 'Order status updated successfully',
+                'new_status' => $updateData['status'],
                 // whenever I tried to use csrf_token() here, it will renew it
                 csrf_token() => csrf_hash() // ← Return new token
             ]);
@@ -462,6 +544,7 @@ class OrderController extends BaseRestaurantController
             return $this->response->setJSON(['error' => $e->getMessage()])->setStatusCode(500);
         }
     }
+    
     /**
      * Helper function to recalculate order totals
      */

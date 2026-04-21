@@ -137,6 +137,18 @@ class Payment extends BaseRestaurantController
                                     ->where('o.id', $orderId)
                                     ->get()
                                     ->getRow();
+
+            // Join Xenditt here
+            $payment = $this->tenantDb->table('payments')
+                ->where('order_id', $orderId)
+                ->where('status', 'paid')
+                ->orderBy('id', 'DESC')
+                ->limit(1)
+                ->get()
+                ->getRow();
+
+            $order->xendit_ref = $payment->xendit_payment_request_id ?? null;
+            $order->payment_channel = $payment->payment_channel ?? null;
             
             if (!$order) {
                 return redirect()->to(base_url("restaurant/{$this->tenantId}/pos"))
@@ -159,8 +171,11 @@ class Payment extends BaseRestaurantController
                 'order' => $order,
                 'tenant' => (object) [
                     'restaurant_name' => $this->tenantConfig->restaurant_name ?? 'Restaurant',
-                    'address' => $this->tenantConfig->address ?? '',
-                    'phone' => $this->tenantConfig->phone ?? '',
+                    'business_address' => $this->tenantConfig->business_address ?? '',
+                    'owner_phone' => $this->tenantConfig->owner_phone ?? '',
+                    'owner_email' => $this->tenantConfig->owner_email ?? '',
+                    'receipt_header' => $this->tenantConfig->receipt_header ?? '',
+                    'receipt_footer' => $this->tenantConfig->receipt_footer ?? '',
                     // 'theme_color' => $this->tenantConfig->theme_color ?? '#667eea'
                 ],
                 'tenant_slug' => $this->tenantId

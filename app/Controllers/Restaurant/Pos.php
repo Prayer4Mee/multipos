@@ -422,33 +422,11 @@ class Pos extends BaseRestaurantController
            
             // 활성 주문만 필터링 (완료되지 않은 주문)
             // Get ACTIVE orders only (not paid, not completed)
-            $orders = $this->tenantDb->table('orders as o')
-                                ->select('o.*, rt.table_number, COUNT(oi.id) as item_count')
-                                ->join('restaurant_tables rt', 'o.table_id = rt.id', 'left')
-                                ->join('order_items oi', 'o.id = oi.order_id', 'left')
-                                ->where('o.payment_status !=', 'paid')  // Exclude paid orders
-                                ->where('o.status !=', 'completed')     // Exclude completed orders
-                                ->where('o.status !=', 'cancelled')     // Exclude cancelled orders
-                                ->groupBy('o.id')
-                                ->orderBy('o.created_at', 'DESC')
-                                ->get()
-                                ->getResult();
-            
-            // Add guest count and items for each order
-            foreach ($orders as $order) {
-                $order->guest_count = $order->guest_count ?? null;
-                $order->items = $this->tenantDb->table('order_items as oi')
-                                            ->select('oi.*, mi.name as menu_item_name')
-                                            ->join('menu_items mi', 'oi.menu_item_id = mi.id', 'left')
-                                            ->where('oi.order_id', $order->id)
-                                            ->get()
-                                            ->getResult();
-            }
-            // // Filter out orders that are already paid
-            // $orders = array_filter($orders, function($order) {
-            //     $status = property_exists($order, 'payment_status') ? strtolower($order->payment_status) : '';
-            //     return $status !== 'paid';
-            // });
+            $orders = $orderModel->getOrdersWithItems([
+                'exclude_paid' => true,
+                'exclude_completed' => true,
+                'exclude_cancelled' => true
+            ]);
 
             return $this->response->setJSON([
                 'success' => true,
@@ -461,78 +439,12 @@ class Pos extends BaseRestaurantController
         }
     }
     
-    // To check Order Details when you click and show you the details on the right side
-    public function orderDetails($orderId)
-    {
-        if (!$this->request->isAJAX()) {
-            return $this->response->setJSON(['error' => 'Invalid request method'])->setStatusCode(400);
-        }
-        
-        try {
-            // Get order details
-            $order = $this->tenantDb->table('orders')
-                            ->where('id', $orderId)
-                            ->get()
-                            ->getRow();
-
-            log_message('info', "Order found: " . ($order ? "YES" : "NO"));
-            if (!$order) {
-                return $this->response->setJSON(['error' => 'Order not found'])->setStatusCode(404);
-            }
-
-            // ============================================
-            // Get table number separately (if table_id exists)
-            // ============================================
-            if ($order->table_id) {
-                $table = $this->tenantDb->table('restaurant_tables')
-                                    ->where('id', $order->table_id)
-                                    ->get()
-                                    ->getRow();
-                
-                if ($table) {
-                    $order->table_number = $table->table_number;
-                } else {
-                    $order->table_number = null;
-                }
-            } else {
-                $order->table_number = null;
-            }
-            log_message('info', "Table number: " . ($order->table_number ?? 'NULL'));
-
-            // ============================================
-            // Get order items
-            // ============================================
-            $order->items = $this->tenantDb->table('order_items as oi')
-                                    ->select('oi.*, mi.name as menu_item_name')
-                                    ->join('menu_items mi', 'oi.menu_item_id = mi.id', 'left')
-                                    ->where('oi.order_id', $orderId)
-                                    ->get()
-                                    ->getResult();
-            
-            // DEBUG LOGS (BEFORE return!)
-            log_message('info', "Items Count: " . count($order->items));
-            log_message('info', "Items Data: " . json_encode($order->items));
-
-            // RETURN (after all logs!)
-            return $this->response->setJSON([
-                'success' => true,
-                'order' => $order
-            ]);
-
-        } catch (\Exception $e) {
-            log_message('error', 'Failed to get order details: ' . $e->getMessage());
-            log_message('error', 'Exception trace: ' . $e->getTraceAsString());
-            return $this->response->setJSON(['error' => 'Failed to load order details'])->setStatusCode(500);
-        }
-    }
-    
-    
     /**
      * Print order to kitchen
      */
     private function printToKitchen(int $orderId): void
     {
-        // Get kitchen printers
+        // Get kitchen printers 
         $printers = $this->tenantDb->table('printers')
                                   ->where('type', 'kitchen')
                                   ->where('is_active', 1)

@@ -165,14 +165,9 @@ class Dashboard extends BaseRestaurantController
 
         return $this->loadTenantView('restaurant/dashboard', $data);
     }
-
+// order Management
     public function orders()
     {
-        // 통합 주문 시스템 사용
-        $orderModel = new \App\Models\Tenant\OrderModel();
-        $orderModel->setDB($this->tenantDb);
-        
-        // Added this
         $orders = [];
         $orderStats = [
             'total_orders' => 0,
@@ -180,36 +175,64 @@ class Dashboard extends BaseRestaurantController
             'preparing_orders' => 0,
             'ready_orders' => 0,
             'completed_orders' => 0,
-            'today_revenue' => 0
+            'today_revenue' => 0,
         ];
 
         try {
-            // 통합 시스템으로 주문 데이터 가져오기
-            $orders = $orderModel->getOrdersWithDetails();
+            $orderModel = new \App\Models\Tenant\OrderModel();
+            $orderModel->setDb($this->tenantDb);
 
-            // Get order items for each order
-            foreach ($orders as $order) {
-                $order->guest_count = $order->guest_count ?? null; // add this line for guest count for which doesn't exist in the db
-                $order->items = $this->tenantDb->table('order_items as oi')
-                                              ->select('oi.*, mi.name as menu_item_name')
-                                              ->join('menu_items mi', 'oi.menu_item_id = mi.id', 'left')
-                                              ->where('oi.order_id', $order->id)
-                                              ->get()
-                                              ->getResult();
+            // GET DATA FROM REQUEST
+            $search = $this->request->getGet('search');
+            $todayOnly = $this->request->getGet('today'); // could be null on first load
+
+            // Set default for initial load: checked
+            $todayOnlyValue = ($todayOnly === null || $todayOnly === '1') ? '1' : '0';
+
+            // Pagination
+            $page = (int)$this->request->getGet('page') ?: 1;
+            $perPage = (int)$this->request->getGet('per_page') ?: 9;
+            $offset = ($page - 1) * $perPage;
+
+            // Initialize filters
+            $filters = [];
+
+            // Today-only filter: only apply if checked
+            if ($todayOnlyValue === '1') {
+                $filters['date_from'] = date('Y-m-d 00:00:00');
+                $filters['date_to']   = date('Y-m-d 23:59:59');
             }
 
-            // Calculate order statistics
+            // Search filter
+            if ($search) {
+                $filters['search'] = trim($search);
+            }
+
+            // Sort filter
+            $sort = $this->request->getGet('sort') ?? 'newest';
+            $filters['sort'] = $sort;
+
+            // Status filter: default to 'all'
+            $status = $this->request->getGet('status') ?? 'all';
+            if ($status !== 'all') {
+                $filters['status'] = $status;
+            }
+
+            // Fetch orders and count
+            $orders = $orderModel->getOrdersWithItems($filters, $perPage, $offset);
+            $total  = $orderModel->getOrdersCount($filters);
+
+            // Calculate small stats for this page
             $today = date('Y-m-d');
-            $orderStats['total_orders'] = count($orders);
-            
             foreach ($orders as $order) {
-                switch($order->status) {
+                $orderStats['total_orders']++;
+                switch ($order->status) {
                     case 'pending': $orderStats['pending_orders']++; break;
                     case 'preparing': $orderStats['preparing_orders']++; break;
                     case 'ready': $orderStats['ready_orders']++; break;
-                    case 'completed': 
+                    case 'completed':
                         $orderStats['completed_orders']++;
-                        if (date('Y-m-d', strtotime($order->created_at)) === $today) {
+                        if (date('Y-m-d', strtotime($order->created_at ?? '')) === $today) {
                             $orderStats['today_revenue'] += $order->total_amount;
                         }
                         break;
@@ -218,93 +241,90 @@ class Dashboard extends BaseRestaurantController
 
         } catch (\Exception $e) {
             log_message('error', 'Failed to get orders: ' . $e->getMessage());
+            $total = 0;
         }
 
+        // Prepare view data
         $data = [
-            'title' => 'Orders - ' . $this->tenantConfig->restaurant_name,
-            'page_title' => 'Orders',
-            'tenant' => $this->tenantConfig,
+            'title'       => 'Orders - ' . $this->tenantConfig->restaurant_name,
+            'page_title'  => 'Orders',
+            'tenant'      => $this->tenantConfig,
             'tenant_slug' => $this->tenantId,
-            'current_user' => $this->currentUser,
-            'orders' => $orders,
-            'order_stats' => $orderStats
+            'current_user'=> $this->currentUser,
+            'orders'      => $orders,
+            'order_stats' => $orderStats,
+            'page'        => $page,
+            'perPage'     => $perPage,
+            'total'       => $total,
+            'todayOnly'   => $todayOnlyValue
         ];
+
         return $this->loadTenantView('restaurant/orders', $data);
     }
-
-    
-
     /**
-     * Update order status via AJAX
+     * ✅ NEW: AJAX endpoint for live search
+     * Called dynamically as user types
+     * Returns JSON with filtered results
      */
-    public function updateOrderStatus()
-    {
+    // In Controller
+    public function search() {
         if (!$this->request->isAJAX()) {
-            return $this->response->setJSON(['error' => 'Invalid request method'])->setStatusCode(400);
+            return $this->response->setStatusCode(400);
         }
 
-        $orderId = $this->request->getPost('order_id');
-        $status = $this->request->getPost('status');
-
         try {
-            $this->tenantDb->transStart();
+            $orderModel = new \App\Models\Tenant\OrderModel();
+            $orderModel->setDb($this->tenantDb);
 
-            $updateData = ['status' => $status];
+            $search = $this->request->getGet('search');
+            $sort = $this->request->getGet('sort') ?? 'newest';
+            $status = $this->request->getGet('status');
+            $today = $this->request->getGet('today') ?? '0';
+
+            $filters = [];
             
-            if ($status === 'completed') {
-                $updateData['completed_at'] = date('Y-m-d H:i:s');
-            } elseif ($status === 'ready') {
-                $updateData['ready_at'] = date('Y-m-d H:i:s');
+            if ($search) {
+                $filters['search'] = trim($search);
+            }
+            
+            $filters['sort'] = $sort;
+
+            if ($today === '1') {
+                $filters['date_from'] = date('Y-m-d 00:00:00');
+                $filters['date_to'] = date('Y-m-d 23:59:59');
             }
 
-            // Update orders table
-            $this->tenantDb->table('orders')
-                          ->where('id', $orderId)
-                          ->update($updateData);
-
-            // Update kitchen_orders table
-            $this->tenantDb->table('kitchen_orders')
-                          ->where('order_id', $orderId)
-                          ->update(['status' => $status]);
-
-            // Update order_items kitchen_status
-            $this->tenantDb->table('order_items')
-                          ->where('order_id', $orderId)
-                          ->update(['kitchen_status' => $status]);
-
-            // If order is completed, update table status to available
-            if ($status === 'completed') {
-                $order = $this->tenantDb->table('orders')
-                                      ->where('id', $orderId)
-                                      ->get()
-                                      ->getRow();
-                
-                if ($order && $order->table_id) {
-                    $this->tenantDb->table('restaurant_tables')
-                                  ->where('id', $order->table_id)
-                                  ->update(['status' => 'available']);
-                }
+            if ($status && $status !== 'all') {
+                $filters['status'] = $status;
             }
 
-            $this->tenantDb->transComplete();
+            $page = (int)$this->request->getGet('page') ?: 1;
+            $perPage = (int)$this->request->getGet('per_page') ?: 9;
+            $offset = ($page - 1) * $perPage;
 
-            if ($this->tenantDb->transStatus() === false) {
-                throw new \Exception('Transaction failed');
-            }
+            $orders = $orderModel->getOrdersWithItems($filters, $perPage, $offset);
+            $total = $orderModel->getOrdersCount($filters);
 
             return $this->response->setJSON([
                 'success' => true,
-                'message' => 'Order status updated successfully',
-                // whenever I tried to use csrf_token() here, it will renew it
-                csrf_token() => csrf_hash() // ← Return new token
+                'count' => count($orders),
+                'total' => $total,
+                'page' => $page,
+                'perPage' => $perPage,
+                'data' => $orders
             ]);
 
         } catch (\Exception $e) {
-            $this->tenantDb->transRollback();
-            return $this->response->setJSON(['error' => $e->getMessage()])->setStatusCode(500);
+            log_message('error', 'Search error: ' . $e->getMessage());
+            return $this->response->setJSON([
+                'success' => false,
+                'error' => 'Search failed: ' . $e->getMessage()
+            ])->setStatusCode(500);
         }
     }
 
+    
+    // Reports redirection~
     public function reports()
     {
          return redirect()->to(

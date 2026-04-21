@@ -19,6 +19,35 @@ $(document).ready(function() {
         'partnership': { label: 'Partnership & Digital Promo', percent: 8 },
         'voucher': { label: 'Voucher Code', percent: 0 }
     };
+
+    // Helper: sync amount field based on currently selected payment method
+    function syncAmountForMethod() {
+        const method = $('#paymentMethod').val();
+        const finalTotal = parseFloat($('#totalAmount').val());
+
+        if (method === 'card' || method === 'gcash' || method === 'maya') {
+            $('#amountReceived').val(finalTotal.toFixed(2));
+            $('#amountReceived').prop('disabled', true);
+            $('.quick-amount').prop('disabled', true);
+            $('#autoFillNote').show();
+        } else {
+            // If user already manually typed something, preserve it
+            if ($('#amountReceived').prop('disabled')) {
+                $('#amountReceived').val('');
+            }
+
+            $('#amountReceived').prop('disabled', false);
+            $('.quick-amount').prop('disabled', false);
+            $('#autoFillNote').hide();
+        }
+        calculateChange();
+    }
+    // Disable Enter key form submission
+    $(document).on('keydown', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+        }
+    });
     
     // Discount dropdown change
     $('#discountSelect').on('change', function() {
@@ -67,7 +96,14 @@ $(document).ready(function() {
     $('#amountReceived').on('input', function() {
         calculateChange();
     });
-    
+
+    // Payment method change - auto-fill for non-cash methods
+    $('#paymentMethod').on('change', function() {
+        syncAmountForMethod();
+    });
+
+    // Run on page load to handle any pre-selected payment method
+    syncAmountForMethod();
 
     /***
     * Do not touch
@@ -301,6 +337,7 @@ function showPaymentSuccessModal(order) {
         }
     }, 1000);
 }
+
 $('#cancelAsyncPaymentBtn').on('click', function() {
     const modalEl = document.getElementById('asyncPaymentModal');
     let modalInstance = bootstrap.Modal.getInstance(modalEl);
@@ -348,8 +385,8 @@ function validateVoucher(code) {
         
         showVoucherStatus('✓ Voucher applied successfully! Discount: ₱' + discountAmount.toFixed(2), 'success');
         
-        $('#amountReceived').val('');
-        calculateChange();
+        // Re-sync amount field in case non-cash method is selected
+        syncAmountForMethod();
     } else {
         voucherApplied = false;
         voucherDiscount = 0;
@@ -384,16 +421,15 @@ function applyDiscount(discountType) {
     $('#finalTotalDisplay').text(finalTotal.toFixed(2));
     $('#minimumAmount').text(finalTotal.toFixed(2));
     
-    // Clear and recalculate
-    $('#amountReceived').val('');
-    calculateChange();
+    // Re-sync amount field in case non-cash method is already selected
+    syncAmountForMethod();
 }
 });
 
 // End of Discount Logic
 
 
-
+// ------ Global Helpers I guess ------
 
 function calculateChange() {
     const totalAmount = parseFloat($('#totalAmount').val());
@@ -436,12 +472,10 @@ function showVoucherStatus(message, type = 'info') {
         }, 4000);
     }
 }
-
 function printReceipt() {
     const orderId = $('#orderId').val();
     window.open(`${PaymentConfig.urls.printReceipt}/${orderId}`, '_blank');
 }
-
 function redirectToPOS() {
     window.location.href = PaymentConfig.urls.pos;
 }
