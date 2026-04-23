@@ -1,176 +1,214 @@
 let orderItems = [];
 let currentCategory = "all";
 
-$(document).ready(function() {
-    updateItemCount();
-    
-    // Order Type Change Handler - added this 
-    $('#order-type').on('change', function() {
-        const orderType = $(this).val();
-        updateOrderTypeFields(orderType);
+$(document).ready(function () {
+    // Category scroll — buttons + drag
+    const catScroll = document.getElementById('cat-scroll');
+    // Category scroll — buttons + drag
+    function smoothScroll(element, target, duration) {
+        const start = element.scrollLeft;
+        const change = target - start;
+        const startTime = performance.now();
+
+        function animateScroll(currentTime) {
+            const elapsed = currentTime - startTime;
+            const progress = Math.min(elapsed / duration, 1);
+            // Ease in-out cubic
+            const ease = progress < 0.5
+                ? 4 * progress * progress * progress
+                : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+            element.scrollLeft = start + change * ease;
+            if (progress < 1) requestAnimationFrame(animateScroll);
+        }
+        requestAnimationFrame(animateScroll);
+    }
+
+    document.getElementById('cat-prev').addEventListener('click', () => {
+        smoothScroll(catScroll, catScroll.scrollLeft - 300, 335);
     });
-    
-    // Category filter
-    $('.category-btn').click(function() {
-        $('.category-btn').removeClass('active');
+    // The smoothScroll(catScroll, catScroll.scrollLeft - x, y); is how fast it scrolls
+    document.getElementById('cat-next').addEventListener('click', () => {
+        smoothScroll(catScroll, catScroll.scrollLeft + 300, 335);
+    });
+    let isDown = false, startX, scrollLeft, didDrag = false;
+    catScroll.addEventListener('mousedown', e => {
+        isDown = true;
+        didDrag = false;
+        catScroll.style.cursor = 'grabbing';
+        startX = e.pageX - catScroll.offsetLeft;
+        scrollLeft = catScroll.scrollLeft;
+    });
+    catScroll.addEventListener('mouseleave', () => { isDown = false; catScroll.style.cursor = 'grab'; });
+    catScroll.addEventListener('mouseup', () => { isDown = false; catScroll.style.cursor = 'grab'; });
+    catScroll.addEventListener('mousemove', e => {
+        if (!isDown) return;
+        const x = e.pageX - catScroll.offsetLeft;
+        const walk = x - startX;
+        if (Math.abs(walk) > 5) {
+            didDrag = true;
+            e.preventDefault();
+            catScroll.scrollLeft = scrollLeft - walk;
+        }
+    });
+
+     // Category pills
+    $(document).on('click', '.cat-pill', function () {
+        if (didDrag) return; // ignore if user was dragging
+        $('.cat-pill').removeClass('active');
         $(this).addClass('active');
-        currentCategory = String($(this).data('category')); // Now converts to string
+        currentCategory = String($(this).data('category'));
         filterMenuItems();
     });
-    
-    // Search functionality
-    $('#menu-search').on('input', function() {
-        const searchTerm = $(this).val().toLowerCase();
-        filterMenuItems(searchTerm);
+
+    // Order type change
+    $('#order-type').on('change', function () {
+        updateOrderTypeFields($(this).val());
+    });
+
+    // Search
+    $(document).on('input', '#menu-search', function () {
+        filterMenuItems($(this).val().toLowerCase());
     });
 });
 
-/**
- * Update fields visibility and requirements based on order type
- */
 function updateOrderTypeFields(orderType) {
     const guestsField = $('#guests-field');
-    const tableField = $('#table-field');
-    const guestsInput = $('#guests-count');
-    const tableSelect = $('#table-select');
-    const tablDisabledInfo = $('#table-disabled-info');
-    
+    const tableField  = $('#table-field');
+
     if (orderType === 'dine_in') {
-        // Show and enable fields for Dine In
         guestsField.show();
         tableField.show();
-        guestsInput.prop('disabled', false);
-        tableSelect.prop('disabled', false);
-        tablDisabledInfo.removeClass('show');
+        $('#guests-count').prop('disabled', false);
+        $('#table-select').prop('disabled', false);
     } else {
-        // Hide/disable fields for other order types
         guestsField.hide();
         tableField.hide();
-        guestsInput.prop('disabled', true);
-        tableSelect.prop('disabled', true);
-        tableSelect.val(''); // Clear selection
-        guestsInput.val('1'); // Reset to default
-        tablDisabledInfo.addClass('show');
+        $('#guests-count').prop('disabled', true).val('1');
+        $('#table-select').prop('disabled', true).val('');
     }
 }
 
 function filterMenuItems(searchTerm = '') {
-    $('#menu-items-table tr').each(function() {
-        const $row = $(this);
-        const itemCategory = String($row.data('category')); // Now converts to string
-        const itemName = $row.find('td:nth-child(2)').text().toLowerCase();
-        
+    $('#menu-grid .menu-card').each(function () {
+        const $card = $(this);
+        const itemCategory = String($card.data('category'));
+        const itemName = $card.find('.menu-card-name').text().toLowerCase();
+
         const categoryMatch = currentCategory === 'all' || itemCategory === currentCategory;
-        const searchMatch = searchTerm === '' || itemName.includes(searchTerm);
-        
-        if (categoryMatch && searchMatch) {
-            $row.show();
-        } else {
-            $row.hide();
-        }
+        const searchMatch   = searchTerm === '' || itemName.includes(searchTerm);
+
+        $card.toggle(categoryMatch && searchMatch);
     });
-    
-    updateItemCount();
-}
 
-function updateItemCount() {
-    const visibleItems = $('#menu-items-table tr:visible').length;
-    $('#item-count').text(visibleItems + ' items');
-}
-
-function addToOrder(id, name, price) {
-    const existingItem = orderItems.find(item => item.id === id);
-    
-    if (existingItem) {
-        existingItem.quantity += 1;
+    // Show no-results message if everything is hidden
+    const visible = $('#menu-grid .menu-card:visible').length;
+    if (visible === 0 && !$('#menu-grid .no-results').length) {
+        $('#menu-grid').append('<div class="no-results"><i class="fas fa-search"></i>No items found</div>');
     } else {
-        orderItems.push({
-            id: id,
-            name: name,
-            price: price,
-            quantity: 1
-        });
+        $('#menu-grid .no-results').remove();
     }
-    
+}
+
+// ── Add / update item ───────────────────────────────────────
+function addToOrder(id, name, price) {
+    const existing = orderItems.find(i => i.id === id);
+
+    if (existing) {
+        existing.quantity += 1;
+    } else {
+        orderItems.push({ id, name, price, quantity: 1 });
+    }
+
+    updateCardBadge(id);
     updateOrderDisplay();
-    showNotification('Item added to order', 'success');
+    showNotification(`${name} added`, 'success');
 }
 
 function removeFromOrder(id) {
-    orderItems = orderItems.filter(item => item.id !== id);
+    orderItems = orderItems.filter(i => i.id !== id);
+    updateCardBadge(id);
     updateOrderDisplay();
 }
 
-function updateQuantity(id, newQuantity) {
-    const item = orderItems.find(item => item.id === id);
-    if (item) {
-        if (newQuantity <= 0) {
-            removeFromOrder(id);
-        } else {
-            item.quantity = newQuantity;
-            updateOrderDisplay();
-        }
+function updateQuantity(id, newQty) {
+    const item = orderItems.find(i => i.id === id);
+    if (!item) return;
+
+    if (newQty <= 0) {
+        removeFromOrder(id);
+    } else {
+        item.quantity = newQty;
+        updateCardBadge(id);
+        updateOrderDisplay();
     }
 }
 
-function updateOrderDisplay() {
-    const orderList = $('#order-items-list');
-    orderList.empty();
-    
-    if (orderItems.length === 0) {
-        orderList.html(`
-            <div class="text-muted text-center py-3">
-                <i class="fas fa-shopping-cart"></i><br>
-                No items added yet
-            </div>
-        `);
-        $('#create-order-btn').prop('disabled', true);
-        $('#order-item-count').text('0');  // Update item count
+// ── Sync card badge + highlight ────────────────────────────
+function updateCardBadge(id) {
+    const item  = orderItems.find(i => i.id === id);
+    const $card  = $(`#card-${id}`);
+    const $badge = $(`#badge-${id}`);
+
+    if (item) {
+        $card.addClass('in-order');
+        $badge.text(item.quantity);
     } else {
+        $card.removeClass('in-order');
+        $badge.text('');
+    }
+}
+
+// ── Render order list ──────────────────────────────────────
+function updateOrderDisplay() {
+    const $list  = $('#order-items-list');
+    const $empty = $('#empty-cart');
+
+    $list.empty();
+
+    if (orderItems.length === 0) {
+        $empty.show();
+        $('#create-order-btn').prop('disabled', true);
+        $('#order-item-count').text('0 items');
+    } else {
+        $empty.hide();
+        $('#create-order-btn').prop('disabled', false);
+        $('#order-item-count').text(orderItems.length + (orderItems.length === 1 ? ' item' : ' items'));
+
         orderItems.forEach(item => {
-            const itemHtml = `
-                <div class="order-item">
-                    <div class="d-flex justify-content-between align-items-start">
-                        <div class="flex-grow-1">
-                            <div class="fw-bold">${item.name}</div>
-                            <small class="text-muted">₱${item.price.toFixed(2)} each</small>
-                        </div>
-                        <div class="d-flex align-items-center">
-                            <button class="btn btn-sm btn-outline-secondary me-1" onclick="updateQuantity(${item.id}, ${item.quantity - 1})">
-                                <i class="fas fa-minus"></i>
-                            </button>
-                            <span class="mx-2 fw-bold">${item.quantity}</span>
-                            <button class="btn btn-sm btn-outline-secondary me-2" onclick="updateQuantity(${item.id}, ${item.quantity + 1})">
-                                <i class="fas fa-plus"></i>
-                            </button>
-                        </div>
+            $list.append(`
+                <div class="order-line" id="line-${item.id}">
+                    <div class="order-line-info">
+                        <div class="order-line-name">${item.name}</div>
+                        <div class="order-line-unit">₱${item.price.toFixed(2)} each</div>
                     </div>
-                    <div class="d-flex justify-content-between align-items-center mt-2">
-                        <span class="fw-bold text-primary">₱${(item.price * item.quantity).toFixed(2)}</span>
-                        <button class="btn btn-sm btn-outline-danger" onclick="removeFromOrder(${item.id})">
-                            <i class="fas fa-trash"></i>
+                    <div class="qty-ctrl">
+                        <button class="qty-btn" onclick="updateQuantity(${item.id}, ${item.quantity - 1})">
+                            <i class="fas fa-minus"></i>
+                        </button>
+                        <span class="qty-num">${item.quantity}</span>
+                        <button class="qty-btn" onclick="updateQuantity(${item.id}, ${item.quantity + 1})">
+                            <i class="fas fa-plus"></i>
                         </button>
                     </div>
+                    <div class="order-line-price">₱${(item.price * item.quantity).toFixed(2)}</div>
+                    <button class="remove-btn" onclick="removeFromOrder(${item.id})" title="Remove">
+                        <i class="fas fa-times"></i>
+                    </button>
                 </div>
-            `;
-            orderList.append(itemHtml);
+            `);
         });
-        
-        $('#create-order-btn').prop('disabled', false);
-        $('#order-item-count').text(orderItems.length);  // ✅ Update item count
     }
-    
+
     updateTotals();
 }
 
 function updateTotals() {
-    const vatRate = OrderConfig.tenantConfig.vat_rate;
-    const serviceChargeRate = OrderConfig.tenantConfig.service_charge_rate;
-
-    const subtotal = orderItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-    const serviceCharge = subtotal * serviceChargeRate;
-    const vat = subtotal * vatRate;
-    const total = subtotal + serviceCharge + vat;
+    const vatRate            = OrderConfig.tenantConfig.vat_rate;
+    const serviceChargeRate  = OrderConfig.tenantConfig.service_charge_rate;
+    const subtotal           = orderItems.reduce((s, i) => s + i.price * i.quantity, 0);
+    const serviceCharge      = subtotal * serviceChargeRate;
+    const vat                = subtotal * vatRate;
+    const total              = subtotal + serviceCharge + vat;
 
     $('#subtotal').text('₱' + subtotal.toFixed(2));
     $('#service-charge').text('₱' + serviceCharge.toFixed(2));
@@ -178,117 +216,79 @@ function updateTotals() {
     $('#total').text('₱' + total.toFixed(2));
 }
 
+// ── Create order ───────────────────────────────────────────
 function createOrder() {
-     // Get all form values
-    const orderType = $('#order-type').val();
-    const guestCount = $('#guests-count').val();
-    const tableId = $('#table-select').val();
-    const customerName = $('#customer-name').val();
+    const orderType    = $('#order-type').val();
+    const guestCount   = $('#guests-count').val();
+    const tableId      = $('#table-select').val();
+    const customerName = $('#customer-name').val().trim();
 
-    // Validation
-    if (!customerName.trim()) {
-        showNotification('Please enter customer name', 'error');
-        return;
-    }
-    // Validate table selection only for Dine In orders
-    if (orderType === 'dine_in' && !tableId) {
-        showNotification('Please select a table for dine-in orders', 'error');
-        return;
-    }
-    if (orderItems.length === 0) {
-        showNotification('Please add items to order', 'error');
-        return;
-    }
-    
-    $('#create-order-btn').prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Creating order...');
-    
-    // Get VAT and service charge rates from tenant config (or use defaults)
-    // These should be passed from the view as data attributes or global variables
-    const vatRate = OrderConfig.tenantConfig.vat_rate;
+    if (!customerName) { showNotification('Please enter customer name', 'error'); return; }
+    if (orderType === 'dine_in' && !tableId) { showNotification('Please select a table', 'error'); return; }
+    if (orderItems.length === 0) { showNotification('Please add items to order', 'error'); return; }
+
+    const $btn = $('#create-order-btn');
+    $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Placing order...');
+
+    const vatRate           = OrderConfig.tenantConfig.vat_rate;
     const serviceChargeRate = OrderConfig.tenantConfig.service_charge_rate;
-    
-    // Calculate totals
-    const subtotal = orderItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-    const serviceCharge = subtotal * serviceChargeRate;
-    const vat = subtotal * vatRate; 
-    const total = subtotal + serviceCharge + vat;
+    const subtotal          = orderItems.reduce((s, i) => s + i.price * i.quantity, 0);
+    const serviceCharge     = subtotal * serviceChargeRate;
+    const vat               = subtotal * vatRate;
+    const total             = subtotal + serviceCharge + vat;
 
-    console.log('Sending order with:', {
-        order_type: orderType,
-        table_id: tableId || null, // for dine in only!
-        guest_count: guestCount,
-        customer_name: customerName,
-        items: orderItems.length
-    });
-    
-    // Send to backend
     fetch(OrderConfig.urls.createOrder, {
         method: 'POST',
-        headers: {
-          'X-CSRF-TOKEN': OrderConfig.csrf.hash
-        },
+        headers: { 'X-CSRF-TOKEN': OrderConfig.csrf.hash },
         body: new URLSearchParams({
-            [OrderConfig.csrf.token]: OrderConfig.csrf.hash,  // ADD THIS
-            order_type: orderType,
-            table_id: tableId || '',  // Empty for non-dine-in lang naman
-            guest_count: guestCount,
+            [OrderConfig.csrf.token]: OrderConfig.csrf.hash,
+            order_type:    orderType,
+            table_id:      tableId || '',
+            guest_count:   guestCount,
             customer_name: customerName,
             special_instructions: '',
-            subtotal: subtotal.toFixed(2),
+            subtotal:      subtotal.toFixed(2),
             service_charge: serviceCharge.toFixed(2),
-            vat_amount: vat.toFixed(2),
-            total_amount: total.toFixed(2),
-            items: JSON.stringify(orderItems.map(item => ({
-                id: item.id,
-                name: item.name,
-                price: item.price,
-                quantity: item.quantity
+            vat_amount:    vat.toFixed(2),
+            total_amount:  total.toFixed(2),
+            items: JSON.stringify(orderItems.map(i => ({
+                id: i.id, name: i.name, price: i.price, quantity: i.quantity
             })))
         })
     })
-    .then(response => response.json())
+    .then(r => r.json())
     .then(data => {
-        console.log('Response:', data);
         if (data.success) {
-            showNotification('Order #' + data.order_number + ' created successfully!', 'success');
-            
-            // Reset form
+            showNotification('Order #' + data.order_number + ' placed!', 'success');
             orderItems = [];
             $('#customer-name').val('');
             $('#guests-count').val('1');
-            updateOrderDisplay();;
-            
-            // Redirect to POS after 2 seconds
-            setTimeout(() => {
-                window.location.href = OrderConfig.urls.pos;
-            }, 2000);
+            $('#menu-grid .menu-card').removeClass('in-order');
+            $('.card-qty-badge').text('');
+            updateOrderDisplay();
+            setTimeout(() => { window.location.href = OrderConfig.urls.pos; }, 2000);
         } else {
-            const errorMsg = typeof data.error === 'object' 
+            const err = typeof data.error === 'object'
                 ? Object.values(data.error).join(', ')
                 : data.error || 'Unknown error';
-            showNotification('Error: ' + errorMsg, 'error');
-            $('#create-order-btn').prop('disabled', false).html('<i class="fas fa-check"></i> Create Order');
+            showNotification('Error: ' + err, 'error');
+            $btn.prop('disabled', false).html('<i class="fas fa-check-circle"></i> Place Order');
         }
     })
-    .catch(error => {
-        console.error('Error:', error);
-        showNotification('Error: ' + error.message, 'error');
-        $('#create-order-btn').prop('disabled', false).html('<i class="fas fa-check"></i> Create Order');
+    .catch(err => {
+        showNotification('Error: ' + err.message, 'error');
+        $btn.prop('disabled', false).html('<i class="fas fa-check-circle"></i> Place Order');
     });
 }
 
+// ── Toast notification ─────────────────────────────────────
 function showNotification(message, type) {
-    const alertClass = type === 'success' ? 'alert-success' : type === 'error' ? 'alert-danger' : 'alert-info';
-    const notification = $(`
-        <div class="alert ${alertClass} alert-dismissible fade show position-fixed" style="top: 20px; right: 20px; z-index: 9999; min-width: 300px;">
-            ${message}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    const icon = type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle';
+    const $toast = $(`
+        <div class="tp-toast ${type}">
+            <i class="fas ${icon}"></i> ${message}
         </div>
     `);
-    
-    $('body').append(notification);
-    
-    setTimeout(() => {
-        notification.alert('close');
-    }, 3000);
+    $('body').append($toast);
+    setTimeout(() => { $toast.fadeOut(300, () => $toast.remove()); }, 2500);
 }

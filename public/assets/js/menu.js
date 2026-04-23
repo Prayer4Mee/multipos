@@ -1,9 +1,37 @@
 // JS for Views/restaurant/menu.php
 $(document).ready(function() {
+    sortMenuItemsByAvailability();
     // Initialize tabs
     $('#menuTabs button').click(function() {
         $('#menuTabs button').removeClass('active');
         $(this).addClass('active');
+    });
+    // Availability filter pills
+    $('#availabilityFilter button').click(function() {
+        const filter = $(this).attr('data-filter');
+
+        // Reset all to outline
+        $('#availabilityFilter button[data-filter="all"]').removeClass('active btn-secondary').addClass('btn-outline-secondary');
+        $('#availabilityFilter button[data-filter="1"]').removeClass('active btn-success').addClass('btn-outline-success');
+        $('#availabilityFilter button[data-filter="0"]').removeClass('active btn-danger').addClass('btn-outline-danger');
+
+        // Activate the clicked one
+        if (filter === 'all') {
+            $(this).removeClass('btn-outline-secondary').addClass('active btn-secondary');
+        } else if (filter === '1') {
+            $(this).removeClass('btn-outline-success').addClass('active btn-success');
+        } else {
+            $(this).removeClass('btn-outline-danger').addClass('active btn-danger');
+        }
+
+        // Show/hide items
+        $('.menu-item-col').each(function() {
+            if (filter === 'all' || $(this).data('available') == filter) {
+                $(this).removeClass('d-none');
+            } else {
+                $(this).addClass('d-none');
+            }
+        });
     });
 });
 
@@ -22,8 +50,9 @@ function editMenuItem(itemId) {
                 $('#editItemName').val(item.name);
                 $('#editItemDescription').val(item.description);
                 $('#editItemPrice').val(item.price);
-                
+                $('#editItemAvailable').prop('checked', item.is_available == 1);
                 // Populate category select
+                $('#editItemCategory').empty();
                 MenuConfig.categories.forEach(function(cat) {
                     $('#editItemCategory').append(
                         `<option value="${cat.id}" ${item.category_id == cat.id ? 'selected' : ''}>${cat.name}</option>`
@@ -119,6 +148,7 @@ function saveMenuItem() {
     
     const data = {
         category_id: formData.get('category_id'),
+        is_available: $('#editItemAvailable').is(':checked') ? 1 : 0,
         name: formData.get('name'),
         description: formData.get('description'),
         price: formData.get('price'),
@@ -168,6 +198,7 @@ function saveEditedMenuItem() {
         description: formData.get('description'),
         price: formData.get('price'),
         category_id: formData.get('category_id'),
+        is_available: $('#editItemAvailable').is(':checked') ? 1 : 0,
         [MenuConfig.csrf.token]: MenuConfig.csrf.hash
     };
 
@@ -194,6 +225,18 @@ function saveEditedMenuItem() {
         complete: function() {
             saveBtn.prop('disabled', false).html('Save Changes');
         }
+    });
+}
+function sortMenuItemsByAvailability() {
+    $('.tab-pane').each(function() {
+        const row = $(this).find('.row').first();
+        const items = row.find('.menu-item-col').toArray();
+        items.sort((a, b) => {
+            const aVal = parseInt($(a).data('available'));
+            const bVal = parseInt($(b).data('available'));
+            return bVal - aVal; // available (1) first, unavailable (0) last
+        });
+        items.forEach(item => row.append(item));
     });
 }
 

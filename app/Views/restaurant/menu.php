@@ -51,6 +51,13 @@
             </li>
         <?php endif; ?>
     </ul>
+    
+    <!-- Availability Filter -->
+    <div class="d-flex gap-2 mb-3" id="availabilityFilter">
+        <button class="btn btn-sm btn-secondary active" data-filter="all">All</button>
+        <button class="btn btn-sm btn-outline-success" data-filter="1">Available</button>
+        <button class="btn btn-sm btn-outline-danger" data-filter="0">Unavailable</button>
+    </div>
 
     <!-- Menu Items Content -->
     <div class="tab-content" id="menuTabsContent">
@@ -69,7 +76,7 @@
                         ?>
                         <?php if (!empty($categoryItems)): ?>
                             <?php foreach ($categoryItems as $item): ?>
-                                <div class="col-md-6 col-lg-4 mb-3">
+                                <div class="col-md-6 col-lg-4 mb-3 menu-item-col" data-available="<?= $item->is_available ? '1' : '0' ?>">
                                     <div class="card menu-item-card">
                                         <div class="card-body">
                                             <div class="d-flex justify-content-between align-items-start mb-2">
@@ -148,6 +155,14 @@
             <select name="category_id" id="editItemCategory" class="form-select">
               <!-- dynamically populated -->
             </select>
+          </div>
+          <!-- ADDED THIS -->
+          <div class="mb-3">
+            <label>Availability</label>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="editItemAvailable" name="is_available">
+                <label class="form-check-label" for="editItemAvailable">Mark as Available</label>
+            </div>
           </div>
         </div>
         <div class="modal-footer">

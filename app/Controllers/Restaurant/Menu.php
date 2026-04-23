@@ -27,7 +27,7 @@ class Menu extends BaseRestaurantController {
                                        ->select('mi.*, mc.name as category_name')
                                        ->join('menu_categories as mc', 'mi.category_id = mc.id')
                                        ->where('mi.tenant_id', $this->tenantId)
-                                       ->where('mi.is_available', 1)
+                                    //    ->where('mi.is_available', 1)
                                        ->orderBy('mc.display_order, mi.display_order')
                                        ->get()
                                        ->getResult();
@@ -196,7 +196,8 @@ class Menu extends BaseRestaurantController {
             'name' => $this->request->getPost('name'),
             'description' => $this->request->getPost('description'),
             'price' => $this->request->getPost('price'),
-            'category_id' => $this->request->getPost('category_id')
+            'category_id' => $this->request->getPost('category_id'),
+            'is_available' => (int) $this->request->getPost('is_available'), // available or not
         ];
 
         try {
