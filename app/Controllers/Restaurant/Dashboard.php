@@ -59,6 +59,7 @@ class Dashboard extends BaseRestaurantController
         ];
 
         $recentOrders = [];
+        $active_tables = 0;
 
         try {
             // Get order statistics

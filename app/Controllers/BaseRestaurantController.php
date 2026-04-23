@@ -95,17 +95,22 @@ class BaseRestaurantController extends Controller
      * Extract tenant ID from URL
      */
     protected function extractTenantFromUrl(): void
-    {
-        $uri = $this->request->getUri();
-        $segments = explode('/', trim($uri->getPath(), '/'));
-        
-        // URL structure: /restaurant/{tenant_slug}/controller/method
-        if (isset($segments[1]) && $segments[0] === 'restaurant') {
-            $this->tenantId = $segments[1];
-        } else {
-            throw new \CodeIgniter\Exceptions\PageNotFoundException('Invalid restaurant URL');
-        }
+{
+    $uri      = $this->request->getUri();
+    $segments = explode('/', trim($uri->getPath(), '/'));
+
+    // Find 'restaurant' wherever it appears in the path
+    // Works for both:
+    //   localhost/restaurant/jollibee         (segments[0] = 'restaurant')
+    //   localhost/multipos/public/restaurant/jollibee (segments[2] = 'restaurant')
+    $restaurantIndex = array_search('restaurant', $segments);
+
+    if ($restaurantIndex !== false && isset($segments[$restaurantIndex + 1])) {
+        $this->tenantId = $segments[$restaurantIndex + 1];
+    } else {
+        throw new \CodeIgniter\Exceptions\PageNotFoundException('Invalid restaurant URL');
     }
+}
 
     /**
      * Validate tenant exists and is active
@@ -146,7 +151,7 @@ class BaseRestaurantController extends Controller
                 // 'password' => 'zxcqwe123$',
                 // Changed the username and password pakibalik nalang next time
                 'username' => 'root',
-                'password' => 'root',
+                'password' => '',   
                 'DBDriver' => 'MySQLi',
                 'DBPrefix' => '',
                 'pConnect' => false,

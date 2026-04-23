@@ -1,8 +1,6 @@
-# .htaccess in /var/www/html/multipos/
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    # Rule to send all non-existent files/directories to the 'public' folder
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^(.*)$ public/index.php/$1 [L]
+    RewriteBase /multipos/
+    RewriteCond %{REQUEST_URI} !^/multipos/public/
+    RewriteRule ^(.*)$ public/$1 [L,QSA]
 </IfModule>
