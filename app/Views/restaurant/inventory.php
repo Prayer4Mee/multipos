@@ -17,7 +17,7 @@
     <!-- Inventory Summary Cards -->
     <div class="row mb-4">
         <div class="col-md-3">
-            <div class="card bg-primary text-white">
+            <div class="card bg-primary text-white" style="cursor:pointer" onclick="applyStatusFilter('all')">
                 <div class="card-body">
                     <div class="d-flex justify-content-between">
                         <div>
@@ -32,7 +32,7 @@
             </div>
         </div>
         <div class="col-md-3">
-            <div class="card bg-success text-white">
+            <div class="card bg-success text-white" style="cursor:pointer" onclick="applyStatusFilter('in-stock')">
                 <div class="card-body">
                     <div class="d-flex justify-content-between">
                         <div>
@@ -47,7 +47,7 @@
             </div>
         </div>
         <div class="col-md-3">
-            <div class="card bg-warning text-white">
+            <div class="card bg-warning text-white" style="cursor:pointer" onclick="applyStatusFilter('low-stock')">
                 <div class="card-body">
                     <div class="d-flex justify-content-between">
                         <div>
@@ -62,7 +62,7 @@
             </div>
         </div>
         <div class="col-md-3">
-            <div class="card bg-danger text-white">
+            <div class="card bg-danger text-white" style="cursor:pointer" onclick="applyStatusFilter('out-of-stock')">
                 <div class="card-body">
                     <div class="d-flex justify-content-between">
                         <div>
@@ -80,25 +80,31 @@
 
     <!-- Inventory Table -->
     <div class="card">
-        <div class="card-header">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h5 class="card-title mb-0">
                 <i class="fas fa-list"></i> Inventory Items
             </h5>
+            <div id="statusFilter" class="d-flex gap-2">
+                <button class="btn btn-sm btn-secondary active" data-filter="all">All</button>
+                <button class="btn btn-sm btn-outline-success" data-filter="in-stock">In Stock</button>
+                <button class="btn btn-sm btn-outline-warning" data-filter="low-stock">Low Stock</button>
+                <button class="btn btn-sm btn-outline-danger" data-filter="out-of-stock">Out of Stock</button>
+            </div>
         </div>
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table table-striped table-hover">
+                <table class="table table-striped table-hover" id="inventoryTable">
                     <thead>
                         <tr>
-                            <th>Item Name</th>
-                            <th>Item Code</th>
-                            <th>Category</th>
+                            <th class="sortable" data-col="0" style="cursor:pointer">Item Name <i class="fas fa-sort text-muted ms-1"></i></th>
+                            <th class="sortable" data-col="1" style="cursor:pointer">Item Code <i class="fas fa-sort text-muted ms-1"></i></th>
+                            <th class="sortable" data-col="2" style="cursor:pointer">Category <i class="fas fa-sort text-muted ms-1"></i></th>
                             <th>Unit of Measure</th>
-                            <th>Current Stock</th>
-                            <th>Reorder Level</th>
-                            <th>Unit Cost</th>
-                            <th>Storage Location</th>  
-                            <th>Status</th>
+                            <th class="sortable" data-col="4" style="cursor:pointer">Current Stock <i class="fas fa-sort text-muted ms-1"></i></th>
+                            <th class="sortable" data-col="5" style="cursor:pointer">Reorder Level <i class="fas fa-sort text-muted ms-1"></i></th>
+                            <th class="sortable" data-col="6" style="cursor:pointer">Unit Cost <i class="fas fa-sort text-muted ms-1"></i></th>
+                            <th>Storage Location</th>
+                            <th class="sortable" data-col="8" style="cursor:pointer">Status <i class="fas fa-sort text-muted ms-1"></i></th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -117,7 +123,7 @@
                                     $badgeClass = 'bg-warning';
                                 }
                                 ?>
-                                <tr>
+                                <tr data-status="<?= $item->current_stock == 0 ? 'out-of-stock' : ($item->current_stock <= $item->reorder_level ? 'low-stock' : 'in-stock') ?>">
                                     <td><?= esc($item->item_name) ?></td>
                                     <td><?= esc($item->item_code) ?: 'N/A' ?></td>
                                     <td>
@@ -150,7 +156,7 @@
                                         </button>
                                     </div>
                                     </td>
-                                </tr>
+                            </tr>
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
@@ -274,25 +280,26 @@
                         <label class="form-label">Current Stock</label>
                         <input type="number" class="form-control" id="editCurrentStock" step="0.01" readonly>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label">New Stock Quantity *</label>
-                        <input type="number" class="form-control" id="editNewStock" name="new_stock" step="0.01" min="0" required>
-                    </div>
+                    <!-- Change -->
                     <div class="mb-3">
                         <label class="form-label">Adjustment Type</label>
-                        <select class="form-select" id="adjustmentType" onchange="updateNewStock()">
-                            <option value="set">Set to specific amount</option>
-                            <option value="add">Add to current stock</option>
-                            <option value="subtract">Subtract from current stock</option>
-                        </select>
+                        <div class="btn-group w-100" id="adjustmentTypeGroup">
+                            <button type="button" class="btn btn-outline-secondary active" data-type="set">Set Amount</button>
+                            <button type="button" class="btn btn-outline-success" data-type="add">+ Add</button>
+                            <button type="button" class="btn btn-outline-danger" data-type="subtract">− Subtract</button>
+                        </div>
                     </div>
-                    <div class="mb-3" id="adjustmentAmountDiv" style="display: none;">
-                        <label class="form-label">Adjustment Amount</label>
-                        <input type="number" class="form-control" id="adjustmentAmount" step="0.01" min="0" onchange="updateNewStock()">
+
+                    <div class="mb-3">
+                        <label class="form-label" id="adjustmentLabel">New Stock Quantity *</label>
+                        <input type="number" class="form-control" id="editNewStock" name="new_stock" step="0.001" min="0" required>
+                        <div class="form-text text-muted" id="adjustmentPreview"></div>
                     </div>
+
                     <div class="mb-3">
                         <label class="form-label">Reason (Optional)</label>
-                        <textarea class="form-control" id="adjustmentReason" name="reason" rows="2" placeholder="Enter reason for stock adjustment..."></textarea>
+                        <textarea class="form-control" id="adjustmentReason" name="reason" rows="2" 
+                            placeholder="Enter reason for stock adjustment..."></textarea>
                     </div>
                 </form>
             </div>

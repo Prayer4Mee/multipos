@@ -19,6 +19,8 @@
     <!-- Core CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- Tailwind CDN — loaded AFTER Bootstrap so Tailwind wins on conflicts -->
+    <script src="https://cdn.tailwindcss.com"></script>
     <style>
         /* TouchPoint Core Styles */
         :root {
@@ -37,50 +39,10 @@
         .btn-primary { background-color: var(--primary-color); border-color: var(--primary-color); }
         .btn-primary:hover { background-color: var(--primary-color); border-color: var(--primary-color); opacity: 0.9; }
         
-        .sidebar { 
-            min-height: calc(100vh - 56px); 
-            position: sticky;
-            top: 56px;
-        }
-        .content-area { 
-            padding: 20px;
+        /* Sidebar is now fully Tailwind — these Bootstrap overrides have been removed.
+           See app/Views/components/sidebar.php for sidebar styles. */
+        .content-area {
             min-height: calc(100vh - 56px);
-        }
-        .nav-link {
-            color: rgba(255,255,255,0.8) !important;
-            padding: 10px 15px;
-            margin: 2px 0;
-            border-radius: 5px;
-            transition: all 0.3s ease;
-            display: flex;
-            align-items: center;
-            justify-content: flex-start;
-            text-align: left;
-        }
-        .nav-link:hover {
-            color: white !important;
-            background-color: rgba(255,255,255,0.1);
-        }
-        .nav-link.active {
-            color: white !important;
-            background-color: rgba(255,255,255,0.2);
-        }
-        .nav-link i {
-            width: 20px;
-            margin-right: 10px;
-            text-align: center;
-            flex-shrink: 0;
-        }
-        .nav-link .badge {
-            margin-left: auto;
-            flex-shrink: 0;
-        }
-        @media (max-width: 768px) { 
-            .sidebar { 
-                position: relative;
-                top: 0;
-                min-height: auto;
-            }
         }
     </style>
     
@@ -110,15 +72,15 @@
     <?= $this->include('components/navigation') ?>
     
     <!-- Main Content -->
-    <div class="container-fluid">
-        <div class="row">
-            <!-- Sidebar -->
-            <?php if (!isset($hide_sidebar)): ?>
-               <?= $this->include('components/sidebar', $this->data) ?>
-            <?php endif; ?>
-            
-            <!-- Content Area -->
-            <main class="<?= isset($hide_sidebar) ? 'col-12' : 'col-md-9 col-lg-10' ?> content-area">
+    <!-- Tailwind flex row: sidebar (fixed width) + main content (fills rest) -->
+    <div class="flex min-h-screen">
+        <!-- Sidebar -->
+        <?php if (!isset($hide_sidebar)): ?>
+            <?= $this->include('components/sidebar', $this->data) ?>
+        <?php endif; ?>
+
+        <!-- Content Area -->
+        <main class="<?= isset($hide_sidebar) ? 'w-full' : 'flex-1' ?> content-area p-5 overflow-auto">
             <!-- Breadcrumb -->
             <?php if (isset($breadcrumbs)): ?>
                 <nav aria-label="breadcrumb">
@@ -156,8 +118,7 @@
                 <?= $this->renderSection('content') ?>
             </div>
             </main>
-        </div>
-    </div>
+    </div><!-- end flex row -->
     
     <!-- Loading Overlay -->
     <div id="loading-overlay" class="loading-overlay d-none">
