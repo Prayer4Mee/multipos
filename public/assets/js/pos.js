@@ -801,6 +801,14 @@ function loadMenuItemsForSelectionPOS() {
                 data.items.forEach(function (item) {
                     select.append(`<option value="${item.id}">${escapeHtml(item.name)} (₱${parseFloat(item.price).toFixed(2)})</option>`);
                 });
+                if ($.fn.select2) {
+                    $('#pos_addMenuItemSelect').select2({
+                        placeholder: '- Select an item to add -',
+                        allowClear: true,
+                        width: '100%',
+                        dropdownParent: $('#editOrderModal')
+                    });
+                }
             }
         },
         error: function (xhr) { console.error('Error loading menu items for POS modal:', xhr); }

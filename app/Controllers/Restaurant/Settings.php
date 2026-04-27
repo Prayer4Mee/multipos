@@ -26,7 +26,7 @@ class Settings extends BaseRestaurantController
             'tenant_slug' => $this->tenantId,
             'current_user' => $this->currentUser,
             'settings' => (object) $settingsData // Converts the array directly to an object on the fly
-            // 'settings' => $this->getSettings() // Load all settings as key-value
+            // 'settings' => $this->getSettings() // Load all settings as key-value sds
         ];
         return $this->loadTenantView('restaurant/settings', $data);
     }

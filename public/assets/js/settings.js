@@ -1,27 +1,56 @@
 // JS for Views/restaurant/settings.php
 const settingsCfg = window.SETTINGS_CONFIG;
 
-function saveAllSettings() {
-    // Collect all form data from all forms
-    const forms = ['generalSettingsForm', 'taxSettingsForm', 'businessInfoForm', 'systemSettingsForm', 'legalInfoForm'];
-    const allData = {};
+// ── Sidebar navigation ─────────────────────────────────────
+const sectionTitles = {
+    general:  { label: 'General',       title: 'General Settings' },
+    tax:      { label: 'Tax & Pricing', title: 'Tax & Pricing' },
+    business: { label: 'Business Info', title: 'Business Information' },
+    system:   { label: 'System',        title: 'System Settings' },
+    legal:    { label: 'Legal',         title: 'Legal Information' },
+};
 
-    forms.forEach(formId => {
-        const formData = new FormData(document.getElementById(formId));
-        for (let [key, value] of formData.entries()) {
-            allData[key] = value;
+function showSection(id, btn) {
+    document.querySelectorAll('.settings-section').forEach(s => s.classList.remove('active'));
+    document.querySelectorAll('.settings-nav-item').forEach(b => b.classList.remove('active'));
+
+    document.getElementById('section-' + id).classList.add('active');
+    btn.classList.add('active');
+
+    document.getElementById('breadcrumb-label').textContent = sectionTitles[id].label;
+    document.getElementById('page-title').textContent = sectionTitles[id].title;
+}
+
+// ── Toggle label update ────────────────────────────────────
+document.addEventListener('DOMContentLoaded', function () {
+    const autoPrint = document.getElementById('autoPrintReceipt');
+    if (autoPrint) {
+        autoPrint.addEventListener('change', function () {
+            document.getElementById('toggle-label-print').textContent = this.checked ? 'Enabled' : 'Disabled';
+        });
+    }
+});
+
+// ── Save all settings ──────────────────────────────────────
+function saveAllSettings() {
+    // Collect all named inputs/selects/textareas from the whole settings page
+    const allData = {};
+    document.querySelectorAll('.settings-page [name]').forEach(el => {
+        if (el.type === 'checkbox') {
+            allData[el.name] = el.checked ? '1' : '0';
+        } else {
+            allData[el.name] = el.value;
         }
     });
 
     // Show loading state
-    const saveBtn    = $('.btn-primary');
+    const saveBtn     = $('.save-btn');
     const originalHTML = saveBtn.html();
     saveBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Saving...');
 
-    // Add CSRF token to data
+    // Add CSRF token
     allData[settingsCfg.csrfToken] = settingsCfg.csrfHash;
 
-    // Send AJAX request
     $.ajax({
         url:      `${settingsCfg.baseUrl}restaurant/${settingsCfg.tenantSlug}/save-settings`,
         type:     'POST',
@@ -39,11 +68,9 @@ function saveAllSettings() {
         },
         error: function (xhr) {
             saveBtn.prop('disabled', false).html(originalHTML);
-            console.log('Error response:', xhr);
             const response = xhr.responseJSON;
 
-            if (typeof response.error === 'object') {
-                // Show each validation error on its own line
+            if (response && typeof response.error === 'object') {
                 let errorMsg = 'Validation errors:\n';
                 for (let field in response.error) {
                     errorMsg += `${field}: ${response.error[field]}\n`;
