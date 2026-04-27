@@ -12,7 +12,7 @@
     <!-- Navbar -->
     <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
         <div class="container-fluid">
-            <a class="navbar-brand" href="/admin/dashboard">
+            <a class="navbar-brand" href="<?= base_url('admin/dashboard') ?>">
                 <i class="fas fa-store"></i> MultiPOS Admin
             </a>
             <div class="navbar-nav ms-auto align-items-center">
@@ -21,13 +21,13 @@
                     <?= esc($current_user['username'] ?? 'Admin') ?>
                     <span class="badge bg-secondary ms-1"><?= esc($current_user['role'] ?? 'manager') ?></span>
                 </span>
-                <a class="nav-link" href="/admin/tenants">
+                <a class="nav-link" href="<?= base_url('admin/tenants') ?>">
                     <i class="fas fa-building"></i> Tenants
                 </a>
-                <a class="nav-link" href="/admin/employees">
+                <a class="nav-link" href="<?= base_url('admin/employees') ?>">
                     <i class="fas fa-users"></i> Employees
                 </a>
-                <a class="nav-link" href="/admin/settings">
+                <a class="nav-link" href="<?= base_url('admin/settings') ?>">
                     <i class="fas fa-cog"></i> Settings
                 </a>
                 <a class="nav-link text-danger" href="<?= base_url('auth/logout') ?>">
@@ -192,21 +192,19 @@
                     <div class="card-body">
                         <div class="row g-3">
                             <div class="col-md-4">
-
-                                <a href="/admin/tenants" class="btn btn-primary btn-lg w-100">
+                                <a href="<?= base_url('admin/tenants') ?>" class="btn btn-primary btn-lg w-100">
                                     <i class="fas fa-building d-block mb-1"></i>
                                     Manage Tenants
                                 </a>
                             </div>
                             <div class="col-md-4">
-
-                                <a href="/admin/tenants/create" class="btn btn-success btn-lg w-100">
+                                <a href="<?= base_url('admin/tenants/create') ?>" class="btn btn-success btn-lg w-100">
                                     <i class="fas fa-plus d-block mb-1"></i>
                                     Create New Tenant
                                 </a>
                             </div>
                             <div class="col-md-4">
-                                <a href="/admin/settings" class="btn btn-info btn-lg w-100 text-white">
+                                <a href="<?= base_url('admin/settings') ?>" class="btn btn-info btn-lg w-100 text-white">
                                     <i class="fas fa-cog d-block mb-1"></i>
                                     System Settings
                                 </a>

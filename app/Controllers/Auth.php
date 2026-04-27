@@ -15,10 +15,6 @@ class Auth extends BaseController
         $this->db      = \Config\Database::connect('default');
     }
 
-    // ============================================================
-    // LOGIN PAGE
-    // ============================================================
-
     public function index()
     {
         return $this->login();
@@ -26,7 +22,6 @@ class Auth extends BaseController
 
     public function login()
     {
-        // Already logged in — send to correct dashboard
         if ($this->session->get('user_id')) {
             return $this->redirectByRole(
                 $this->session->get('role'),
@@ -35,15 +30,12 @@ class Auth extends BaseController
             );
         }
 
-        return view('auth/login', [
-            'title' => 'Login - MultiPOS'
-        ]);
+        return view('auth/login', ['title' => 'Login - MultiPOS']);
     }
 
     // ============================================================
     // PROCESS LOGIN
     // ============================================================
-
     public function attemptLogin()
     {
         $rules = [
@@ -60,7 +52,25 @@ class Auth extends BaseController
         $username = $this->request->getPost('username');
         $password = $this->request->getPost('password');
 
-        // Find active user
+        // ── Stage 1: Check multiposdb.users (admin, owner, manager) ──
+        $result = $this->attemptMasterLogin($username, $password);
+        if ($result) return $result;
+
+        // ── Stage 2: Check restaurant staff tables ────────────────────
+        $result = $this->attemptStaffLogin($username, $password);
+        if ($result) return $result;
+
+        // ── Not found anywhere ────────────────────────────────────────
+        return redirect()->back()
+                         ->withInput()
+                         ->with('error', 'Invalid username or password.');
+    }
+
+    // ============================================================
+    // STAGE 1 — multiposdb.users (admin / owner / manager)
+    // ============================================================
+    private function attemptMasterLogin(string $username, string $password)
+    {
         $user = $this->db->table('users')
                          ->where('username', $username)
                          ->where('is_active', 1)
@@ -68,63 +78,35 @@ class Auth extends BaseController
                          ->get()
                          ->getRow();
 
-        if (!$user) {
-            return redirect()->back()
-                             ->withInput()
-                             ->with('error', 'Invalid username or password.');
-        }
+        if (!$user) return null;
+        if (!password_verify($password, $user->password_hash)) return null;
 
-        if (!password_verify($password, $user->password_hash)) {
-            return redirect()->back()
-                             ->withInput()
-                             ->with('error', 'Invalid username or password.');
-        }
-
-        // --------------------------------------------------------
-        // Resolve tenant slug
-        //
-        // IMPORTANT: In this app, users.tenant_id stores the slug
-        // string (e.g. 'jollibee'), NOT a numeric foreign key.
-        // So we use it directly as the slug — no tenants lookup needed
-        // for routing. We only query tenants to check active status.
-        // --------------------------------------------------------
+        // Resolve tenant
         $tenantSlug = null;
-
         if (!empty($user->tenant_id)) {
-            // users.tenant_id IS the slug (e.g. 'jollibee')
             $tenantSlug = $user->tenant_id;
 
-            // Verify the tenant exists and is active
             $tenant = $this->db->table('tenants')
                                ->where('tenant_slug', $tenantSlug)
                                ->get()
                                ->getRow();
 
             if (!$tenant) {
-                return redirect()->back()
-                                 ->withInput()
+                return redirect()->back()->withInput()
                                  ->with('error', 'Your account is not linked to a valid restaurant.');
             }
-
             if ($tenant->status !== 'active') {
-                return redirect()->back()
-                                 ->withInput()
+                return redirect()->back()->withInput()
                                  ->with('error', 'This restaurant account is currently suspended.');
             }
         }
 
-        // --------------------------------------------------------
         // Update last login
-        // --------------------------------------------------------
         $this->db->table('users')
                  ->where('id', $user->id)
                  ->update(['last_login_at' => date('Y-m-d H:i:s')]);
 
-        // --------------------------------------------------------
-        // Save session
-        // tenant_slug = same as tenant_id in this app (both are 'jollibee')
-        // but stored separately so controllers can use either
-        // --------------------------------------------------------
+        // Set session
         $this->session->set([
             'user_id'         => $user->id,
             'username'        => $user->username,
@@ -135,17 +117,91 @@ class Auth extends BaseController
             'tenant_slug'     => $tenantSlug,
             'restaurant_name' => $user->restaurant_name ?? null,
             'employee_id'     => $user->employee_id     ?? null,
+            'auth_source'     => 'master',  // track where auth came from
         ]);
 
-        log_message('info', "User [{$username}] logged in. Role: {$user->role}, Tenant: " . ($tenantSlug ?? 'none'));
+        log_message('info', "Master login: [{$username}] role:[{$user->role}] tenant:[" . ($tenantSlug ?? 'none') . "]");
 
         return $this->redirectByRole($user->role, $user->tenant_id ?? null, $tenantSlug);
     }
 
     // ============================================================
+    // STAGE 2 — restaurant_{slug}_db.staff (cashier, waiter, etc.)
+    // ============================================================
+    private function attemptStaffLogin(string $username, string $password)
+    {
+        // Get all active tenants so we know which DBs to search
+        $tenants = $this->db->table('tenants')
+                            ->where('status', 'active')
+                            ->get()
+                            ->getResult();
+
+        if (empty($tenants)) return null;
+
+        $dbConfig = config('Database')->default;
+
+        foreach ($tenants as $tenant) {
+            $dbName = 'restaurant_' . str_replace('-', '_', $tenant->tenant_slug) . '_db';
+
+            try {
+                // Connect to this tenant's DB
+                $tenantDb = \Config\Database::connect(array_merge($dbConfig, [
+                    'database' => $dbName,
+                    'DBDebug'  => false, // suppress errors for missing DBs
+                ]));
+
+                // Search staff table
+                $staff = $tenantDb->table('staff')
+                                  ->where('username', $username)
+                                  ->where('is_active', 1)
+                                  ->where('employment_status', 'active')
+                                  ->get()
+                                  ->getRow();
+
+                if (!$staff) continue;
+                if (!password_verify($password, $staff->password_hash)) {
+                    // Username found but wrong password — stop searching
+                    return redirect()->back()->withInput()
+                                     ->with('error', 'Invalid username or password.');
+                }
+
+                // ✅ Found — update last login
+                $tenantDb->table('staff')
+                         ->where('id', $staff->id)
+                         ->update(['last_login_at' => date('Y-m-d H:i:s')]);
+
+                // Set session — same structure as master login
+                $this->session->set([
+                    'user_id'         => 'staff_' . $staff->id, // prefix to avoid ID clash with users table
+                    'staff_id'        => $staff->id,
+                    'username'        => $staff->username,
+                    'email'           => $staff->email          ?? null,
+                    'full_name'       => trim($staff->first_name . ' ' . $staff->last_name),
+                    'role'            => $staff->role,
+                    'tenant_id'       => $tenant->tenant_slug,
+                    'tenant_slug'     => $tenant->tenant_slug,
+                    'restaurant_name' => $tenant->restaurant_name,
+                    'employee_id'     => $staff->employee_id    ?? null,
+                    'auth_source'     => 'staff', // track where auth came from
+                ]);
+
+                log_message('info', "Staff login: [{$username}] role:[{$staff->role}] tenant:[{$tenant->tenant_slug}]");
+
+                return $this->redirectByRole($staff->role, $tenant->tenant_slug, $tenant->tenant_slug);
+
+            } catch (\Throwable $e) {
+                // DB doesn't exist yet or connection failed — skip silently
+                log_message('debug', "Staff login: skipped DB [{$dbName}]: " . $e->getMessage());
+                continue;
+            }
+        }
+
+        return null; // not found in any tenant DB
+    }
+
+    // ============================================================
     // LOGOUT
     // ============================================================
-
     public function logout()
     {
         $username = $this->session->get('username') ?? 'unknown';
@@ -157,22 +213,21 @@ class Auth extends BaseController
     }
 
     // ============================================================
-    // HELPER: Redirect based on role
+    // REDIRECT based on role
     // ============================================================
-
     private function redirectByRole(string $role, $tenantId, ?string $tenantSlug)
     {
-        // System admin: manager or admin with NO tenant
-        if (in_array($role, ['admin', 'manager']) && empty($tenantId)) {
+        // System admin — manager with no tenant
+        if ($role === 'manager' && empty($tenantId)) {
             return redirect()->to(base_url('admin/dashboard'));
         }
 
-        // Restaurant user: has a tenant slug
+        // All restaurant roles — go to their tenant dashboard
         if (!empty($tenantSlug)) {
             return redirect()->to(base_url("restaurant/{$tenantSlug}/dashboard"));
         }
 
-        // Misconfigured account — destroy session and send back to login
+        // Misconfigured
         $this->session->destroy();
         return redirect()->to(base_url('auth/login'))
                          ->with('error', 'Your account has no valid role or restaurant assigned. Contact your administrator.');

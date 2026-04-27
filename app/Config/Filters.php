@@ -14,55 +14,46 @@ use CodeIgniter\Filters\SecureHeaders;
 
 class Filters extends BaseFilters
 {
-    // ============================================================
-    // REGISTERED FILTER ALIASES
-    // ============================================================
     public array $aliases = [
-        // CI4 built-in — ALL of them must be listed here
-        'csrf'             => CSRF::class,
-        'toolbar'          => DebugToolbar::class,
-        'honeypot'         => Honeypot::class,
-        'invalidchars'     => InvalidChars::class,
-        'secureheaders'    => SecureHeaders::class,
-        'forcehttps'       => ForceHTTPS::class,       // ✅ was missing
-        'pagecache'        => PageCache::class,         // ✅ was missing
-        'performance'      => PerformanceMetrics::class,// ✅ was missing
+        // CI4 built-ins
+        'csrf'          => CSRF::class,
+        'toolbar'       => DebugToolbar::class,
+        'honeypot'      => Honeypot::class,
+        'invalidchars'  => InvalidChars::class,
+        'secureheaders' => SecureHeaders::class,
+        'forcehttps'    => ForceHTTPS::class,
+        'pagecache'     => PageCache::class,
+        'performance'   => PerformanceMetrics::class,
 
-        // Custom filters
-        'tenant'           => \App\Filters\TenantFilter::class,
-        'admin'            => \App\Filters\AdminFilter::class,
-        'api'              => \App\Filters\ApiFilter::class,
-        'auth'             => \App\Filters\AuthFilter::class,
-        'role'             => \App\Filters\RoleFilter::class,
+        // Custom
+        'tenant'        => \App\Filters\TenantFilter::class,
+        'admin'         => \App\Filters\AdminFilter::class,
+        'api'           => \App\Filters\ApiFilter::class,
+        'auth'          => \App\Filters\AuthFilter::class,
+        'role'          => \App\Filters\RoleFilter::class,
     ];
 
-    // ============================================================
-    // GLOBAL FILTERS — run on every request
-    // ============================================================
     public array $globals = [
         'before' => [
             'honeypot',
             'invalidchars',
             'csrf' => ['except' => [
-                // Xendit webhooks — called externally, no CSRF token
+                // Xendit webhooks
                 'restaurant/*/payment/xendit-callback',
                 'payment/xendit-callback',
                 'webhook/*',
-
-                // AJAX/API endpoints
+                // AJAX/API
                 'restaurant/*/api/*',
                 'restaurant/*/kitchen/ajaxOrders',
                 'restaurant/*/kitchen/updateOrderStatus',
                 'restaurant/*/update-order-status',
                 'restaurant/*/update-table-status',
                 'restaurant/*/current-orders',
-
-                // POS order creation
+                // POS
                 'restaurant/*/create-order',
                 'restaurant/*/new-order',
                 'restaurant/*/place-order',
-
-                // Payment processing
+                // Payment
                 'restaurant/*/payment/*',
                 'restaurant/*/payment/test-webhook',
                 'restaurant/*/process-payment',
@@ -74,28 +65,33 @@ class Filters extends BaseFilters
         ],
     ];
 
-    // ============================================================
-    // METHOD FILTERS — not used, handled per-route in Routes.php
-    // ============================================================
     public array $methods = [];
 
-    // ============================================================
-    // ROUTE-LEVEL FILTERS
-    // ============================================================
     public array $filters = [
-        // TenantFilter extracts and validates tenant slug from URL
+        // TenantFilter runs on ALL restaurant routes
+        // It validates the slug and loads tenant context into session
         'tenant' => [
-            'before' => [
-                'restaurant/*',
-            ],
+            'before' => ['restaurant/*'],
         ],
 
-        // AuthFilter protects all admin and restaurant routes
+        // Auth guard — covers admin and restaurant routes globally
+        // Individual route filters (role:...) handle role checks on top of this
         'auth' => [
             'before' => [
                 'admin',
                 'admin/*',
                 'restaurant/*',
+            ],
+        ],
+
+        // ── Admin access: manager role only (no tenant = system admin) ──
+        // This is a backstop. Per-route 'role:manager' filters in Routes.php
+        // already handle this, but having it here means even undeclared
+        // admin sub-routes are protected.
+        'role:manager' => [
+            'before' => [
+                'admin',
+                'admin/*',
             ],
         ],
     ];

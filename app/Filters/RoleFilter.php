@@ -8,6 +8,12 @@ use CodeIgniter\Filters\FilterInterface;
 
 class RoleFilter implements FilterInterface
 {
+    // Roles that can manage a restaurant (owner-level access)
+    private const MANAGER_ROLES = ['owner', 'manager'];
+
+    // All valid restaurant roles
+    private const RESTAURANT_ROLES = ['owner', 'manager', 'cashier', 'kitchen_staff', 'waiter', 'staff'];
+
     public function before(RequestInterface $request, $arguments = null)
     {
         $session  = session();
@@ -15,25 +21,22 @@ class RoleFilter implements FilterInterface
         $role     = $session->get('role');
         $tenantId = $session->get('tenant_id');
 
-        // Must be logged in
+        // ── 1. Must be logged in ─────────────────────────────────
         if (!$userId) {
+            $session->set('redirect_url', current_url());
             return redirect()->to(base_url('auth/login'))
                              ->with('error', 'Please login to continue.');
         }
 
-        // Check allowed roles if specified
+        // ── 2. Role whitelist check ──────────────────────────────
+        // $arguments comes from the route filter, e.g. ['owner','manager']
         if (!empty($arguments)) {
             if (!in_array($role, $arguments)) {
-                return $this->denyAccess($tenantId);
+                return $this->denyAccess($role, $tenantId);
             }
         }
 
-        // --------------------------------------------------------
-        // Tenant isolation check
-        // Find 'restaurant' in the URL regardless of subfolder depth
-        // Works for: localhost/restaurant/jollibee
-        //        and: localhost/multipos/public/restaurant/jollibee
-        // --------------------------------------------------------
+        // ── 3. Tenant isolation ──────────────────────────────────
         $uri      = $request->getUri()->getPath();
         $segments = explode('/', trim($uri, '/'));
 
@@ -43,29 +46,41 @@ class RoleFilter implements FilterInterface
             $urlTenantSlug     = $segments[$restaurantIndex + 1];
             $sessionTenantSlug = $session->get('tenant_slug');
 
-            // System admins (no tenant) bypass isolation
-            $isSystemAdmin = in_array($role, ['admin', 'manager']) && empty($tenantId);
+            // System admin (manager with no tenant) bypasses isolation
+            $isSystemAdmin = ($role === 'manager') && empty($tenantId);
 
             if (!$isSystemAdmin && $urlTenantSlug !== $sessionTenantSlug) {
-                log_message('warning', "User [{$userId}] tried to access tenant [{$urlTenantSlug}] but belongs to [{$sessionTenantSlug}]");
-
+                log_message('warning',
+                    "Tenant isolation: user [{$userId}] role [{$role}] tried " .
+                    "[{$urlTenantSlug}] but belongs to [{$sessionTenantSlug}]"
+                );
                 return redirect()->to(base_url('auth/login'))
-                                 ->with('error', 'Access denied: You do not have permission to access this restaurant.');
+                                 ->with('error', 'Access denied: wrong restaurant.');
             }
         }
     }
 
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)
     {
-        // Nothing needed
+        // nothing
     }
 
-    private function denyAccess($tenantId)
+    // ─────────────────────────────────────────────────────────────
+    // Deny access — redirect to the right place based on role
+    // ─────────────────────────────────────────────────────────────
+    private function denyAccess(string $role, ?string $tenantId): \CodeIgniter\HTTP\RedirectResponse
     {
         $tenantSlug = session()->get('tenant_slug');
 
-        if ($tenantSlug) {
+        // Restaurant user — send back to their dashboard
+        if ($tenantSlug && in_array($role, self::RESTAURANT_ROLES)) {
             return redirect()->to(base_url("restaurant/{$tenantSlug}/dashboard"))
+                             ->with('error', 'You do not have permission to access that page.');
+        }
+
+        // System admin — send back to admin dashboard
+        if ($role === 'manager' && empty($tenantId)) {
+            return redirect()->to(base_url('admin/dashboard'))
                              ->with('error', 'You do not have permission to access that page.');
         }
 
