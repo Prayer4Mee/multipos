@@ -47,11 +47,6 @@ $(document).ready(function() {
 
     // --- NEW ADJUSTMENT TYPE BUTTON GROUP ---
     $('#adjustmentTypeGroup button').on('click', function() {
-        $('#adjustmentTypeGroup button').removeClass('active btn-secondary btn-success btn-danger')
-            .addClass('btn-outline-secondary btn-outline-success btn-outline-danger'.split(' ')[
-                ['set','add','subtract'].indexOf($(this).attr('data-type'))
-            ]);
-
         // Simpler: just reset all then activate clicked
         $('#adjustmentTypeGroup button').removeClass('active');
         $('#adjustmentTypeGroup button[data-type="set"]').removeClass('btn-secondary').addClass('btn-outline-secondary');

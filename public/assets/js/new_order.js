@@ -162,6 +162,7 @@ function updateCardBadge(id) {
 function updateOrderDisplay() {
     const $list  = $('#order-items-list');
     const $empty = $('#empty-cart');
+    $('#order-toggle-badge').text(orderItems.length);
 
     $list.empty();
 
@@ -292,3 +293,50 @@ function showNotification(message, type) {
     $('body').append($toast);
     setTimeout(() => { $toast.fadeOut(300, () => $toast.remove()); }, 2500);
 }
+// ── Mobile order panel toggle ──────────────────────────────
+function toggleOrderPanel() {
+    const panel   = document.querySelector('.order-panel');
+    const overlay = document.getElementById('order-overlay');
+    const fab     = document.getElementById('order-toggle-btn');
+    
+    panel.classList.toggle('open');
+    overlay.classList.toggle('active');
+
+    // Lock/unlock body scroll
+    document.body.style.overflow = panel.classList.contains('open') ? 'hidden' : '';
+
+    // Hide FAB when panel is open, show when closed
+    fab.style.display = panel.classList.contains('open') ? 'none' : 'flex';
+}
+
+function closeOrderPanel() {
+    document.querySelector('.order-panel').classList.remove('open');
+    document.getElementById('order-overlay').classList.remove('active');
+    
+    // show FAB again
+    document.getElementById('order-toggle-btn').style.display = 'flex'; 
+
+    // Restore body scroll
+    document.body.style.overflow = '';
+}
+
+// ── Hide FAB on desktop, reset panel on resize ─────────────
+function handleResize() {
+    const fab   = document.getElementById('order-toggle-btn');
+    const panel = document.querySelector('.order-panel');
+    const overlay = document.getElementById('order-overlay');
+
+    if (window.innerWidth > 768) {
+        // Desktop: always show panel, hide FAB and overlay
+        fab.style.display = 'none';
+        panel.classList.remove('open');
+        overlay.classList.remove('active');
+        document.body.style.overflow = ''; // restore
+    } else {
+        // Mobile: show FAB only if panel is closed
+        fab.style.display = panel.classList.contains('open') ? 'none' : 'flex';
+    }
+}
+
+window.addEventListener('resize', handleResize);
+handleResize(); // run once on load

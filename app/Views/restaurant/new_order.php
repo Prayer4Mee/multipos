@@ -6,7 +6,6 @@
     * { font-family: 'DM Sans', sans-serif; }
 
     /* ── Strip main.php's p-5 + overflow-auto for this page only ── */
-    /* Without this, the parent's overflow-auto clips pos-wrapper    */
     .content-area {
         padding: 0 !important;
         overflow: hidden !important;
@@ -17,10 +16,10 @@
         display: flex;
         flex-wrap: nowrap;
         gap: 0;
+        width: 100%;
         height: calc(100vh - 56px);
         overflow: hidden;
         background: #f1f5f9;
-        /* margin hack removed — padding is now 0 so it's not needed */
     }
 
     /* ══════════════════════════════════════════════════
@@ -121,15 +120,17 @@
         font-weight: 600;
         cursor: pointer;
         white-space: nowrap;
-        transition: all 0.2s;
+        transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
         flex-shrink: 0;
+        transform: translateY(0);
     }
-    .cat-pill:hover { border-color: #e74c3c; color: #e74c3c; }
+    .cat-pill:hover { border-color: #e74c3c; color: #e74c3c; transform: translateY(-1px); }
     .cat-pill.active {
         background: #e74c3c;
         border-color: #e74c3c;
         color: #fff;
         box-shadow: 0 4px 12px rgba(231,76,60,0.3);
+        transform: translateY(-1px);
     }
     .cat-pill .cat-count {
         background: rgba(255,255,255,0.25);
@@ -141,29 +142,9 @@
         background: #f1f5f9;
         color: #94a3b8;
     }
-    /* Smoother Transition */
-    .menu-card {
-    /* add to existing rule */
-    transition: all 0.2s ease;
-    }
-    .menu-grid {
-        /* add to existing rule */
-        transition: all 0.3s ease;
-    }
-    .cat-pill {
-    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-    transform: translateY(0);
-    }
-    .cat-pill:hover {
-        transform: translateY(-1px);
-    }
-    .cat-pill.active {
-        transform: translateY(-1px);
-    }
+
     /* Smooth hide/show for filtered cards */
-    #menu-grid .menu-card.hidden {
-        display: none;
-    }
+    #menu-grid .menu-card.hidden { display: none; }
 
     /* ── Menu grid ───────────────────────────────────── */
     .menu-grid-wrap {
@@ -179,6 +160,7 @@
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
         gap: 0.75rem;
+        transition: all 0.3s ease;
     }
 
     .menu-card {
@@ -187,7 +169,7 @@
         overflow: hidden;
         border: 1.5px solid #f1f5f9;
         cursor: pointer;
-        transition: all 0.2s;
+        transition: all 0.2s ease;
         position: relative;
     }
     .menu-card:hover {
@@ -195,9 +177,7 @@
         box-shadow: 0 8px 24px rgba(231,76,60,0.12);
         transform: translateY(-2px);
     }
-    .menu-card.in-order {
-        border-color: #e74c3c;
-    }
+    .menu-card.in-order { border-color: #e74c3c; }
     .menu-card.in-order::after {
         content: '';
         position: absolute;
@@ -207,7 +187,6 @@
         background: #e74c3c;
     }
 
-    /* Image placeholder (no real images, use colored gradient) */
     .menu-card-img {
         height: 90px;
         background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
@@ -225,6 +204,7 @@
         background: inherit;
         opacity: 0.5;
     }
+
     /* Vary colors per category via data attr */
     .menu-card[data-cat-color="0"] .menu-card-img { background: linear-gradient(135deg, #ffecd2, #fcb69f); }
     .menu-card[data-cat-color="1"] .menu-card-img { background: linear-gradient(135deg, #a1c4fd, #c2e9fb); }
@@ -235,9 +215,7 @@
     .menu-card[data-cat-color="6"] .menu-card-img { background: linear-gradient(135deg, #43e97b, #38f9d7); }
     .menu-card[data-cat-color="7"] .menu-card-img { background: linear-gradient(135deg, #fa709a, #fee140); }
 
-    .menu-card-body {
-        padding: 0.6rem 0.75rem 0.75rem;
-    }
+    .menu-card-body { padding: 0.6rem 0.75rem 0.75rem; }
     .menu-card-name {
         font-size: 0.8rem;
         font-weight: 700;
@@ -273,7 +251,6 @@
     }
     .menu-card-add:hover { background: #c0392b; transform: scale(1.1); }
 
-    /* qty badge on card */
     .card-qty-badge {
         position: absolute;
         top: 8px; left: 8px;
@@ -288,7 +265,6 @@
     }
     .menu-card.in-order .card-qty-badge { display: block; }
 
-    /* no results */
     .no-results {
         grid-column: 1/-1;
         text-align: center;
@@ -299,6 +275,7 @@
 
     /* ══════════════════════════════════════════════════
        RIGHT PANEL — Order Summary
+       Single base rule — no duplicates
     ══════════════════════════════════════════════════ */
     .order-panel {
         width: 320px;
@@ -307,11 +284,19 @@
         background: #fff;
         display: flex;
         flex-direction: column;
+        overflow: hidden;      /* clips children so only order-items-wrap scrolls */
+        min-height: 0;         /* allows flex children to shrink below content size */
         border-left: 1px solid #e2e8f0;
         box-shadow: -4px 0 20px rgba(0,0,0,0.18);
-        border-radius: 0;
         align-self: stretch;
-        margin-right: 0;
+    }
+
+    /* Prevent these sections from growing — only order-items-wrap should flex */
+    .order-panel-header,
+    .order-form,
+    .order-totals,
+    .create-order-btn {
+        flex-shrink: 0;
     }
 
     .order-panel-header {
@@ -372,13 +357,16 @@
     .form-row { display: flex; gap: 0.5rem; }
     .form-row > div { flex: 1; }
 
-    /* ── Order items list ────────────────────────────── */
+    /* ── Order items list — THE scroll container ─────── */
     .order-items-wrap {
         flex: 1;
+        min-height: 0;
         overflow-y: auto;
         padding: 0.875rem 1.25rem;
         scrollbar-width: thin;
         scrollbar-color: #e2e8f0 transparent;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
     }
     .order-items-wrap::-webkit-scrollbar { width: 4px; }
     .order-items-wrap::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 999px; }
@@ -409,16 +397,9 @@
         overflow: hidden;
         text-overflow: ellipsis;
     }
-    .order-line-unit {
-        font-size: 0.72rem;
-        color: #94a3b8;
-    }
+    .order-line-unit { font-size: 0.72rem; color: #94a3b8; }
 
-    .qty-ctrl {
-        display: flex;
-        align-items: center;
-        gap: 0.25rem;
-    }
+    .qty-ctrl { display: flex; align-items: center; gap: 0.25rem; }
     .qty-btn {
         width: 22px; height: 22px;
         border-radius: 6px;
@@ -439,14 +420,12 @@
         min-width: 1.2rem;
         text-align: center;
     }
-
     .order-line-price {
         font-size: 0.82rem;
         font-weight: 700;
         color: #e74c3c;
         white-space: nowrap;
     }
-
     .remove-btn {
         background: none;
         border: none;
@@ -510,6 +489,124 @@
         color: #94a3b8;
         box-shadow: none;
         cursor: not-allowed;
+    }
+
+    /* ══════════════════════════════════════════════════
+       MOBILE — FAB + Overlay
+    ══════════════════════════════════════════════════ */
+    .order-toggle-btn {
+        display: none;
+        position: fixed;
+        bottom: 1.25rem;
+        right: 1.25rem;
+        z-index: 200;
+        width: 56px;
+        height: 56px;
+        border-radius: 999px;
+        background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+        color: #fff;
+        border: none;
+        font-size: 1.2rem;
+        cursor: pointer;
+        box-shadow: 0 6px 20px rgba(231,76,60,0.45);
+        align-items: center;
+        justify-content: center;
+        transition: transform 0.2s;
+    }
+    .order-toggle-btn:hover { transform: scale(1.08); }
+    .order-toggle-badge {
+        position: absolute;
+        top: -4px; right: -4px;
+        background: #0f172a;
+        color: #fff;
+        font-size: 0.6rem;
+        font-weight: 700;
+        border-radius: 999px;
+        padding: 2px 5px;
+        min-width: 18px;
+        text-align: center;
+    }
+
+    .order-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,0.4);
+        z-index: 149;
+        backdrop-filter: blur(2px);
+        touch-action: none;
+        pointer-events: none;
+    }
+    .order-overlay.active {
+        display: block;
+        pointer-events: all;
+    }
+
+    /* ══════════════════════════════════════════════════
+       RESPONSIVE — Mobile & Tablet
+    ══════════════════════════════════════════════════ */
+    @media (max-width: 768px) {
+        .pos-wrapper {
+            height: calc(100vh - 56px);
+            position: relative;
+        }
+
+        /* Menu panel fills full width */
+        .menu-panel {
+            flex: 1;
+            width: 100%;
+            padding: 0.875rem;
+        }
+
+        /* Topbar: stack search below title+back on small screens */
+        .menu-topbar {
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+        .menu-topbar h1 { font-size: 1.1rem; }
+        .search-wrap {
+            order: 3;
+            max-width: 100%;
+            width: 100%;
+            flex-basis: 100%;
+        }
+
+        /* Order panel — single merged rule, slides in as drawer */
+        .order-panel {
+            position: fixed;
+            top: 56px;
+            right: 0;
+            bottom: 0;
+            width: min(320px, 92vw);
+            height: calc(100vh - 56px);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            min-height: 0;
+            z-index: 150;
+            transform: translateX(100%);
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: -8px 0 32px rgba(0,0,0,0.2);
+        }
+        .order-panel.open {
+            transform: translateX(0);
+        }
+
+        /* Show FAB */
+        .order-toggle-btn {
+            display: flex;
+        }
+
+        /* Menu grid smaller cards */
+        .menu-grid {
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 0.5rem;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .menu-grid { grid-template-columns: repeat(2, 1fr); }
+        .back-btn span { display: none; }
     }
 
     /* ── Notification toast ──────────────────────────── */
@@ -599,7 +696,6 @@
                         foreach ($menu_categories as $cat) {
                             if ($cat->id == $item->category_id) { $catName = $cat->name; break; }
                         }
-                        // Pick a food emoji based on category name
                         $emojis = ['🍔','🍗','🍟','🥤','🍜','🍕','🥗','🍰'];
                         $emoji = $emojis[$catColor];
                     ?>
@@ -693,7 +789,7 @@
             </div>
         </div>
 
-        <!-- Order items -->
+        <!-- Order items — scrollable area -->
         <div class="order-items-wrap" id="order-items-wrap">
             <div class="empty-cart" id="empty-cart">
                 <i class="fas fa-shopping-basket"></i>
@@ -717,7 +813,16 @@
 
     </div><!-- /order-panel -->
 
+    <!-- Mobile overlay -->
+    <div class="order-overlay" id="order-overlay" onclick="closeOrderPanel()"></div>
+
 </div><!-- /pos-wrapper -->
+
+<!-- Mobile FAB toggle -->
+<button class="order-toggle-btn" id="order-toggle-btn" onclick="toggleOrderPanel()">
+    <i class="fas fa-shopping-cart"></i>
+    <span class="order-toggle-badge" id="order-toggle-badge">0</span>
+</button>
 
 <script>
 const OrderConfig = {
