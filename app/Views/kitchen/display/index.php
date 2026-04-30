@@ -6,14 +6,6 @@
 // A quick explanation: The list of orders? This is that file~
 ?>
 <?= $this->extend('layouts/main') ?>
-
-<?php
-// Ensure tenant variable is available
-if (!isset($tenant)) {
-    $tenant = (object)['slug' => 'jollibee'];
-}
-?>
-
 <?= $this->section('head') ?>
 <style>
     body {
@@ -173,7 +165,7 @@ if (!isset($tenant)) {
     });
     
     function loadOrders() {
-        const tenantSlug = '<?= $tenant->slug ?? "jollibee" ?>';
+        const tenantSlug = '<?= esc($tenant->tenant_slug) ?>';
         $.ajax({
             url: `<?= $base_url ?? base_url() ?>restaurant/${tenantSlug}/kitchen/ajaxOrders`,
             method: 'GET',
@@ -326,7 +318,7 @@ if (!isset($tenant)) {
             return;
         }
 
-        const tenantSlug = '<?= $tenant->slug ?? "jollibee" ?>';
+        const tenantSlug = '<?= esc($tenant->tenant_slug) ?>';
         $.ajax({
             url: `<?= $base_url ?? base_url() ?>restaurant/${tenantSlug}/kitchen/updateOrderStatus`,
             method: 'POST',

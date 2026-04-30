@@ -101,7 +101,7 @@ class Tenants extends BaseController
             'owner_password' => $post['owner_password'],
         ];
 
-        // Step 1 — Provision: create DB + schema + user row
+        // Step 1 — Provision (unchanged)
         $result = $this->provisioner->provision($tenantData, $ownerData);
 
         if (!$result['success']) {
@@ -114,9 +114,10 @@ class Tenants extends BaseController
             ]);
         }
 
-        // Step 2 — Save tenant record in multiposdb.tenants
+        // Step 2 — Insert with error handling
         $now = date('Y-m-d H:i:s');
-        $this->tenantModel->insert([
+
+        $inserted = $this->tenantModel->insert([
             'tenant_slug'         => $slug,
             'restaurant_name'     => $tenantData['restaurant_name'],
             'business_type'       => $tenantData['business_type'],
@@ -130,13 +131,31 @@ class Tenants extends BaseController
             'updated_at'          => $now,
         ]);
 
-        // Step 3 — Get the new tenant's numeric ID AFTER insert
-        $tenantId = $this->tenantModel->getInsertID();
+        // Step 3 — Check if it actually saved
+        if (!$inserted) {
+            // Rollback: remove the DB and user that were already created
+            $dbName = $result['database_name'];
+            $this->db->query("DROP DATABASE IF EXISTS `{$dbName}`");
+            $this->db->table('users')
+                    ->where('username', $ownerData['owner_username'])
+                    ->delete();
 
-        // Step 4 — Link owner user to tenant using the SLUG (not numeric ID)
+            $modelErrors = $this->tenantModel->errors();
+            log_message('error', '[Tenants::create] insert failed: ' . json_encode($modelErrors));
+
+            return view('admin/tenants/create', [
+                'title'        => 'New Tenant — MultiPOS',
+                'page_title'   => 'Create Tenant',
+                'current_user' => $this->currentUser(),
+                'errors'       => ['provisioning' => 'Failed to save tenant: ' . implode(', ', $modelErrors)],
+                'old'          => $post,
+            ]);
+        }
+
+        // Step 4 — Link user to tenant (only runs if insert succeeded)
         $this->db->table('users')
-            ->where('username', $ownerData['owner_username'])
-            ->update(['tenant_id' => $slug]);  // ← slug string, never numeric
+                ->where('username', $ownerData['owner_username'])
+                ->update(['tenant_id' => $slug]);
 
         return redirect()->to(base_url('admin/tenants'))
                         ->with('success', "Tenant \"{$tenantData['restaurant_name']}\" created! Database: {$result['database_name']}");

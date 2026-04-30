@@ -153,17 +153,19 @@ class BaseRestaurantController extends Controller
     // ============================================================
     // SETUP TENANT DATABASE
     // ============================================================
+    // In BaseRestaurantController::setupTenantDatabase()
     protected function setupTenantDatabase(): void
     {
         try {
             $defaultConfig = config('Database')->default;
+            $dbName = 'restaurant_' . str_replace('-', '_', $this->tenantId) . '_db';
 
             $this->tenantDb = \Config\Database::connect(array_merge($defaultConfig, [
-                'database' => "restaurant_{$this->tenantId}_db",
+                'database' => $dbName,
                 'DBDebug'  => ENVIRONMENT !== 'production',
             ]));
 
-            log_message('debug', "Tenant DB connected: restaurant_{$this->tenantId}_db");
+            log_message('debug', "Tenant DB connected: {$dbName}");
 
         } catch (\Exception $e) {
             log_message('error', "setupTenantDatabase error: " . $e->getMessage());
@@ -193,6 +195,20 @@ class BaseRestaurantController extends Controller
 
             foreach ($settings as $setting) {
                 $config[$setting->key ?? $setting->setting_key] = $setting->value ?? $setting->setting_value;
+            }
+
+            $vatRaw = (float)($config['vat_rate'] ?? 0.12);
+            $config['vat_rate'] = $vatRaw > 1 ? $vatRaw / 100 : $vatRaw;
+
+            $scRaw = (float)($config['service_charge_rate'] ?? 0.10);
+            $config['service_charge_rate'] = $scRaw > 1 ? $scRaw / 100 : $scRaw;
+
+            // Also normalize service_charge_pct if it exists (your settings uses this key)
+            if (isset($config['service_charge_pct'])) {
+                $scPctRaw = (float)$config['service_charge_pct'];
+                $config['service_charge_pct'] = $scPctRaw > 1 ? $scPctRaw / 100 : $scPctRaw;
+                // Keep service_charge_rate in sync
+                $config['service_charge_rate'] = $config['service_charge_pct'];
             }
 
             $this->tenantConfig = (object) $config;
@@ -292,7 +308,7 @@ class BaseRestaurantController extends Controller
     {
         try {
             return (int) $this->tenantDb->table('inventory_items')
-                                        ->where('current_stock <=', 0)
+                                        ->where('quantity <=', 0) // was: current_stock
                                         ->countAllResults();
         } catch (\Exception $e) {
             log_message('error', 'getLowStockCount: ' . $e->getMessage());

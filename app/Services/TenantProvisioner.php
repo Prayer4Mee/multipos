@@ -104,41 +104,32 @@ class TenantProvisioner
             'error'         => '',
         ];
     }
-    public function deprovision(int $tenantId): array
-{
-    try {
-        // Fetch tenant to get the slug
-        $tenant = $this->masterDb
-            ->table('tenants')
-            ->where('id', $tenantId)
-            ->get()
-            ->getRowArray();
+    public function deprovision(string $slug): array
+    {
+        try {
+            $dbName = 'restaurant_' . str_replace('-', '_', $slug) . '_db';
 
-        if (!$tenant) {
-            return ['success' => false, 'error' => "Tenant [{$tenantId}] not found."];
+            // Delete user first (foreign key safety)
+            $this->masterDb->table('users')
+                ->where('tenant_id', $slug)
+                ->delete();
+
+            // Delete tenant record
+            $this->masterDb->table('tenants')
+                ->where('tenant_slug', $slug)
+                ->delete();
+
+            // Drop the restaurant database
+            $this->masterDb->query("DROP DATABASE IF EXISTS `{$dbName}`");
+
+            log_message('info', "[TenantProvisioner] Deprovisioned [{$slug}]");
+            return ['success' => true, 'error' => ''];
+
+        } catch (\Throwable $e) {
+            log_message('error', '[TenantProvisioner] deprovision: ' . $e->getMessage());
+            return ['success' => false, 'error' => $e->getMessage()];
         }
-
-        $slug = $tenant['tenant_slug'];
-
-        // Step 1 — Delete owner from multiposdb.users
-        $this->masterDb->table('users')
-            ->where('tenant_id', $slug)
-            ->delete();
-
-        // Step 2 — Delete from multiposdb.tenants
-        $this->masterDb->table('tenants')
-            ->where('id', $tenantId)
-            ->delete();
-
-        log_message('info', "[TenantProvisioner] Deleted tenant [{$slug}] and its owner account.");
-
-        return ['success' => true, 'error' => ''];
-
-    } catch (\Throwable $e) {
-        log_message('error', '[TenantProvisioner] deprovision: ' . $e->getMessage());
-        return ['success' => false, 'error' => $e->getMessage()];
     }
-}
 
     // ============================================================
     // HELPERS
@@ -199,6 +190,8 @@ class TenantProvisioner
                 `status`       ENUM('available','occupied','reserved','cleaning') NOT NULL DEFAULT 'available',
                 `location`     VARCHAR(100) NULL,
                 `is_active`    TINYINT(1) NOT NULL DEFAULT 1,
+                `customer_name`    VARCHAR(100) NULL,
+                `reservation_time` DATETIME NULL,   
                 `created_at`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 `updated_at`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 PRIMARY KEY (`id`)

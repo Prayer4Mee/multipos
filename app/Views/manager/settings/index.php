@@ -520,7 +520,7 @@ function saveAllSettings() {
     });
     
     $.ajax({
-        url: '<?= base_url('api/settings/save') ?>',
+        url: '<?= base_url("restaurant/{$tenant_slug}/save-settings") ?>',
         method: 'POST',
         data: allData,
         processData: false,

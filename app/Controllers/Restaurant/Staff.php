@@ -19,7 +19,6 @@ class Staff extends BaseRestaurantController
         ];
 
         try {
-            // ✅ No tenant_id filter — tenantDb IS already the tenant's database
             $staffMembers = $this->tenantDb->table('staff')
                 ->where('is_active', 1)
                 ->orderBy('role, first_name')
@@ -82,7 +81,6 @@ class Staff extends BaseRestaurantController
             $empStatus = $this->request->getPost('employment_status');
 
             $staffData = [
-                // ✅ No tenant_id — not a column in restaurant_{slug}_db.staff
                 'first_name'        => $this->request->getPost('first_name'),
                 'last_name'         => $this->request->getPost('last_name'),
                 'username'          => $this->request->getPost('username'),
@@ -92,13 +90,12 @@ class Staff extends BaseRestaurantController
                 'password_hash'     => password_hash($this->request->getPost('password'), PASSWORD_DEFAULT),
                 'employment_status' => $empStatus,
                 'phone'             => $this->request->getPost('phone') ?: null,
-                'hired_at'          => $this->request->getPost('hire_date') ?: null,
+                'hire_date'         => $this->request->getPost('hire_date') ?: null,
                 'is_active'         => ($empStatus === 'terminated') ? 0 : 1,
                 'created_at'        => date('Y-m-d H:i:s'),
                 'updated_at'        => date('Y-m-d H:i:s'),
             ];
 
-            // ✅ Duplicate check — no tenant_id filter
             $duplicate = $this->tenantDb->table('staff')
                 ->groupStart()
                     ->where('username', $staffData['username'])
@@ -134,7 +131,6 @@ class Staff extends BaseRestaurantController
     public function getStaff($staffId)
     {
         try {
-            // ✅ Just filter by id — no tenant_id
             $staff = $this->tenantDb->table('staff')
                 ->where('id', $staffId)
                 ->get()
@@ -192,7 +188,7 @@ class Staff extends BaseRestaurantController
                 'employee_id'       => $this->request->getPost('employee_id'),
                 'phone'             => $this->request->getPost('phone') ?: null,
                 'employment_status' => $newStatus,
-                'hired_at'          => $this->request->getPost('hire_date') ?: null,
+                'hire_date'         => $this->request->getPost('hire_date') ?: null, // ✅ fixed: was 'hired_at'
                 'updated_at'        => date('Y-m-d H:i:s'),
             ];
 
@@ -205,7 +201,6 @@ class Staff extends BaseRestaurantController
                 $updateData['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
             }
 
-            // ✅ Existence check — no tenant_id
             $existingStaff = $this->tenantDb->table('staff')
                 ->where('id', $staffId)
                 ->get()
@@ -215,7 +210,6 @@ class Staff extends BaseRestaurantController
                 return $this->response->setJSON(['error' => 'Staff member not found'])->setStatusCode(404);
             }
 
-            // ✅ Duplicate check — no tenant_id
             $dupe = $this->tenantDb->table('staff')
                 ->where('id !=', $staffId)
                 ->groupStart()
@@ -252,7 +246,6 @@ class Staff extends BaseRestaurantController
 
         $id = $staffId ?? $this->request->getPost('staff_id');
 
-        // ✅ No tenant_id
         $staff = $this->tenantDb->table('staff')
             ->where('id', $id)
             ->get()
@@ -292,7 +285,6 @@ class Staff extends BaseRestaurantController
 
         $staffId = $this->request->getPost('staff_id');
 
-        // ✅ No tenant_id
         $staff = $this->tenantDb->table('staff')
             ->where('id', $staffId)
             ->where('is_active', 0)

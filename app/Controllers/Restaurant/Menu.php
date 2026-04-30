@@ -4,49 +4,43 @@ namespace App\Controllers\Restaurant;
 
 use App\Controllers\BaseRestaurantController;
 
-class Menu extends BaseRestaurantController {
-// Take note: Below is the Menu Management
-    // Menu rin tong isa oow
+class Menu extends BaseRestaurantController
+{
     public function menu()
     {
-        // Simple approach - get data directly
         $menuCategories = [];
-        $menuItems = [];
-        
+        $menuItems      = [];
+
         try {
-            // Get menu categories
+            // ✅ No tenant_id filter — tenantDb IS the tenant's database
             $menuCategories = $this->tenantDb->table('menu_categories')
-                                            ->where('tenant_id', $this->tenantId)
                                             ->where('is_active', 1)
                                             ->orderBy('display_order')
                                             ->get()
                                             ->getResult();
 
-            // Get menu items
             $menuItems = $this->tenantDb->table('menu_items mi')
                                        ->select('mi.*, mc.name as category_name')
                                        ->join('menu_categories as mc', 'mi.category_id = mc.id')
-                                       ->where('mi.tenant_id', $this->tenantId)
-                                    //    ->where('mi.is_available', 1)
                                        ->orderBy('mc.display_order, mi.display_order')
                                        ->get()
                                        ->getResult();
+
         } catch (\Exception $e) {
-            // If there's an error, use empty arrays
+            log_message('error', 'Menu::menu error: ' . $e->getMessage());
             $menuCategories = [];
-            $menuItems = [];
+            $menuItems      = [];
         }
 
-        $data = [
-            'title' => 'Menu Management - ' . $this->tenantConfig->restaurant_name,
-            'page_title' => 'Menu Management',
-            'tenant' => $this->tenantConfig,
-            'tenant_slug' => $this->tenantId,
-            'current_user' => $this->currentUser,
+        return $this->loadTenantView('restaurant/menu', [
+            'title'           => 'Menu Management - ' . $this->tenantConfig->restaurant_name,
+            'page_title'      => 'Menu Management',
+            'tenant'          => $this->tenantConfig,
+            'tenant_slug'     => $this->tenantId,
+            'current_user'    => $this->currentUser,
             'menu_categories' => $menuCategories,
-            'menu_items' => $menuItems
-        ];
-        return $this->loadTenantView('restaurant/menu', $data);
+            'menu_items'      => $menuItems,
+        ]);
     }
 
     /**
@@ -57,48 +51,43 @@ class Menu extends BaseRestaurantController {
         if (!$this->request->isAJAX()) {
             return $this->response->setJSON(['error' => 'Invalid request method'])->setStatusCode(400);
         }
-        // Let's update that!
+
         $rules = [
             'category_id' => 'required|integer',
-            'name' => 'required|min_length[3]|max_length[100]',
-            'price' => 'required|decimal',
+            'name'        => 'required|min_length[3]|max_length[100]',
+            'price'       => 'required|decimal',
             'description' => 'permit_empty|max_length[500]',
-            'color_code' => 'permit_empty|max_length[7]'
+            'color_code'  => 'permit_empty|max_length[7]',
         ];
-
-
 
         if (!$this->validate($rules)) {
             return $this->response->setJSON(['error' => $this->validator->getErrors()])->setStatusCode(400);
         }
 
         try {
+            // ✅ No tenant_id — not a column in the tenant DB's menu_items table
             $menuData = [
-                'tenant_id' => $this->tenantId,
-                'category_id' => $this->request->getPost('category_id'),
-                'name' => $this->request->getPost('name'),
-                'description' => $this->request->getPost('description'),
-                'price' => $this->request->getPost('price'),
-                'cost_price' => $this->request->getPost('cost_price') ?: 0,
-                'vat_type' => $this->request->getPost('vat_type') ?: 'vatable',
-                'preparation_time' => $this->request->getPost('preparation_time') ?: 15,
-                'is_available' => 1,
-                'display_order' => $this->request->getPost('display_order') ?: 0
+                'category_id'      => $this->request->getPost('category_id'),
+                'name'             => $this->request->getPost('name'),
+                'description'      => $this->request->getPost('description'),
+                'price'            => $this->request->getPost('price'),
+                'cost_price'       => $this->request->getPost('cost_price') ?: 0,
+                'vat_type'         => $this->request->getPost('vat_type') ?: 'vatable',
+                'is_available'     => 1,
+                'display_order'    => $this->request->getPost('display_order') ?: 0,
             ];
-            // Problem: AJAX response always ends up with menu_id = true
-            // $menuId = $this->tenantDb->table('menu_items')->insert($menuData);
-            $builder = $this->tenantDb->table('menu_items');
-            $builder->insert($menuData);
-            $menuId = $this->tenantDb->insertId();
 
+            $this->tenantDb->table('menu_items')->insert($menuData);
+            $menuId = $this->tenantDb->insertId();
 
             return $this->response->setJSON([
                 'success' => true,
                 'message' => 'Menu item added successfully',
-                'menu_id' => $menuId
+                'menu_id' => $menuId,
             ]);
 
         } catch (\Exception $e) {
+            log_message('error', 'Menu::addMenuItem error: ' . $e->getMessage());
             return $this->response->setJSON(['error' => $e->getMessage()])->setStatusCode(500);
         }
     }
@@ -113,8 +102,8 @@ class Menu extends BaseRestaurantController {
         }
 
         $rules = [
-            'name' => 'required|min_length[3]|max_length[100]',
-            'description' => 'permit_empty|max_length[500]'
+            'name'        => 'required|min_length[3]|max_length[100]',
+            'description' => 'permit_empty|max_length[500]',
         ];
 
         if (!$this->validate($rules)) {
@@ -122,24 +111,26 @@ class Menu extends BaseRestaurantController {
         }
 
         try {
+            // ✅ No tenant_id
             $categoryData = [
-                'tenant_id' => $this->tenantId,
-                'name' => $this->request->getPost('name'),
-                'description' => $this->request->getPost('description'),
-                'color_code' => $this->request->getPost('color_code') ?: '#007bff',
-                'is_active' => 1,
-                'display_order' => $this->request->getPost('display_order') ?: 0
+                'name'          => $this->request->getPost('name'),
+                'description'   => $this->request->getPost('description'),
+                'color_code'    => $this->request->getPost('color_code') ?: '#007bff',
+                'is_active'     => 1,
+                'display_order' => $this->request->getPost('display_order') ?: 0,
             ];
 
-            $categoryId = $this->tenantDb->table('menu_categories')->insert($categoryData);
+            $this->tenantDb->table('menu_categories')->insert($categoryData);
+            $categoryId = $this->tenantDb->insertId();
 
             return $this->response->setJSON([
-                'success' => true,
-                'message' => 'Menu category added successfully',
-                'category_id' => $categoryId
+                'success'     => true,
+                'message'     => 'Menu category added successfully',
+                'category_id' => $categoryId,
             ]);
 
         } catch (\Exception $e) {
+            log_message('error', 'Menu::addMenuCategory error: ' . $e->getMessage());
             return $this->response->setJSON(['error' => $e->getMessage()])->setStatusCode(500);
         }
     }
@@ -149,29 +140,25 @@ class Menu extends BaseRestaurantController {
      */
     public function getMenuItem($id)
     {
-        // Get item from the tenant database
+        // ✅ No tenant_id filter
         $item = $this->tenantDb->table('menu_items')
-                            ->where('id', $id)
-                            ->where('tenant_id', $this->tenantId)
-                            ->get()
-                            ->getRow();
+                               ->where('id', $id)
+                               ->get()
+                               ->getRow();
 
         if ($item) {
-            return $this->response->setJSON([
-                'success' => true,
-                'item' => $item
-            ]);
-        } else {
-            return $this->response->setJSON([
-                'success' => false,
-                'error' => 'Menu item not found'
-            ])->setStatusCode(404);
+            return $this->response->setJSON(['success' => true, 'item' => $item]);
         }
+
+        return $this->response->setJSON([
+            'success' => false,
+            'error'   => 'Menu item not found',
+        ])->setStatusCode(404);
     }
-    
+
     /**
-    * Update a menu item via AJAX
-    */
+     * Update a menu item via AJAX
+     */
     public function updateMenuItem()
     {
         if (!$this->request->isAJAX()) {
@@ -180,57 +167,59 @@ class Menu extends BaseRestaurantController {
 
         $id = $this->request->getPost('item_id');
 
-        // Get item to ensure it exists
+        // ✅ No tenant_id filter
         $item = $this->tenantDb->table('menu_items')
-                            ->where('id', $id)
-                            ->where('tenant_id', $this->tenantId)
-                            ->get()
-                            ->getRow();
+                               ->where('id', $id)
+                               ->get()
+                               ->getRow();
 
         if (!$item) {
             return $this->response->setJSON(['success' => false, 'error' => 'Menu item not found'])->setStatusCode(404);
         }
 
-        // Prepare update data
         $updateData = [
-            'name' => $this->request->getPost('name'),
-            'description' => $this->request->getPost('description'),
-            'price' => $this->request->getPost('price'),
-            'category_id' => $this->request->getPost('category_id'),
-            'is_available' => (int) $this->request->getPost('is_available'), // available or not
+            'name'         => $this->request->getPost('name'),
+            'description'  => $this->request->getPost('description'),
+            'price'        => $this->request->getPost('price'),
+            'category_id'  => $this->request->getPost('category_id'),
+            'is_available' => (int) $this->request->getPost('is_available'),
         ];
 
         try {
             $this->tenantDb->table('menu_items')->where('id', $id)->update($updateData);
             return $this->response->setJSON(['success' => true, 'message' => 'Menu item updated successfully']);
         } catch (\Exception $e) {
+            log_message('error', 'Menu::updateMenuItem error: ' . $e->getMessage());
             return $this->response->setJSON(['success' => false, 'error' => $e->getMessage()])->setStatusCode(500);
         }
     }
+
     /**
-    * Delete a menu item
-    */
-    public function deleteMenuItem(){
-        if (!$this->request->isAJAX()){
+     * Delete a menu item via AJAX
+     */
+    public function deleteMenuItem()
+    {
+        if (!$this->request->isAJAX()) {
             return $this->response->setJSON(['error' => 'Invalid Request'])->setStatusCode(400);
         }
 
         $id = $this->request->getPost('item_id');
-        // Get item to ensure it exist
-        $item = $this->tenantDb->table('menu_items')
-                            ->where('id', $id)
-                            ->where('tenant_id', $this->tenantId)
-                            ->get()
-                            ->getRow();
 
-        if (!$item){
-            return $this->response->setJSON(['success' => false, 'error' => 'Menu item not found!'])->setStatusCode(400);
+        // ✅ No tenant_id filter
+        $item = $this->tenantDb->table('menu_items')
+                               ->where('id', $id)
+                               ->get()
+                               ->getRow();
+
+        if (!$item) {
+            return $this->response->setJSON(['success' => false, 'error' => 'Menu item not found!'])->setStatusCode(404);
         }
-        
+
         try {
             $this->tenantDb->table('menu_items')->where('id', $id)->delete();
-            return $this->response->setJSON(['success' => true]);
+            return $this->response->setJSON(['success' => true, 'message' => 'Menu item deleted successfully']);
         } catch (\Exception $e) {
+            log_message('error', 'Menu::deleteMenuItem error: ' . $e->getMessage());
             return $this->response->setJSON(['success' => false, 'error' => $e->getMessage()])->setStatusCode(500);
         }
     }

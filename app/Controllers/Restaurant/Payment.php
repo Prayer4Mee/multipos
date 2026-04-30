@@ -62,58 +62,41 @@ class Payment extends BaseRestaurantController
      */
     public function index($orderId)
     {
-         log_message('debug', "Payment index called with orderId: " . var_export($orderId, true));
         try {
-            // URL에서 직접 orderId 추출 (라우트 매개변수 문제 해결)
             $order = $this->tenantDb->table('orders as o')
-                                    ->select('o.*, o.vat_amount,rt.table_number')
+                                    ->select('o.*, o.vat_amount, rt.table_number')
                                     ->join('restaurant_tables as rt', 'o.table_id = rt.id', 'left')
                                     ->where('o.id', $orderId)
                                     ->get()
                                     ->getRow();
-                                    
-                if (!$order) {
-                throw new \Exception('Order not found');
-                }
-                
-                                     
-            // FIX: Ensure these properties exist so the view doesn't crash
-            $order->vat_amount = $order->vat_amount ?? 0;
-            $order->total_amount = $order->total_amount ?? 0;
-            $order->order_number = $order->order_number ?? 'N/A';
-            // Get Order Items
-            $order->items = $this->tenantDb->table('order_items')
-                                    ->where('order_id', $orderId)
-                                    ->get()
-                                    ->getResult();
-            $order->items = $order->items ?? [];
-            $data = [
-                'title' => 'Payment - ' . $order->order_number,
-                'page_title' => 'Payment',
-                'tenant' => (object) [
-                    'slug' => $this->tenantId,
-                    'tenant_slug' => $this->tenantId,
-                    'restaurant_name' => $this->tenantConfig->restaurant_name ?? 'Jollibee',
-                    'theme_color' => $this->tenantConfig->theme_color,  // ← ADD THIS
-                ],
-                'tenant_slug' => $this->tenantId,
-                'current_user' => $this->currentUser,
-                'order' => $order,
-                'items' => $order->items, //Added this
-                'base_url' => base_url()
 
-                
-            ];
-            
-            return $this->loadTenantView('restaurant/payment', $data);
-            
+            if (!$order) {
+                throw new \Exception('Order not found');
+            }
+
+            $order->vat_amount   = $order->vat_amount   ?? 0;
+            $order->total_amount = $order->total_amount  ?? 0;
+            $order->order_number = $order->order_number  ?? 'N/A';
+
+            $order->items = $this->tenantDb->table('order_items')
+                                        ->where('order_id', $orderId)
+                                        ->get()
+                                        ->getResult() ?? [];
+
+            // ✅ array_merge with $this->data — already has correct tenant, tenant_slug, current_user
+            return $this->loadTenantView('restaurant/payment', array_merge($this->data, [
+                'title'      => 'Payment - ' . $order->order_number,
+                'page_title' => 'Payment',
+                'order'      => $order,
+            ]));
+
         } catch (\Exception $e) {
             log_message('error', 'Payment index error: ' . $e->getMessage());
             return redirect()->to(base_url("restaurant/{$this->tenantId}/pos"))
-                ->with('error', 'Failed to load payment page');
+                            ->with('error', 'Failed to load payment page');
         }
     }
-    
+        
     /**
      * 영수증 인쇄
      */
@@ -199,8 +182,8 @@ class Payment extends BaseRestaurantController
      * Process payment
      */
     public function processPayment()
-    {
-        $this->requireRole(['manager', 'cashier']);
+    {   
+        $this->requireRole(['owner','manager', 'cashier']);
 
         $rules = [
             'order_id' => 'required|integer',
@@ -272,12 +255,13 @@ class Payment extends BaseRestaurantController
         $this->tenantDb->transStart();
         // 1. Create payment record
         $this->tenantDb->table('payments')->insert([
-            'order_id' => $orderId,
-            'payment_method' => 'cash',
-            'amount' => $totalAmount,
-            'status' => 'paid',
-            'paid_at' => date('Y-m-d H:i:s'),
-            'created_at' => date('Y-m-d H:i:s')
+            'order_id'        => $orderId,
+            'payment_method'  => 'cash',
+            'amount_paid'     => $totalAmount,
+            'cash_received'   => $amountReceived,
+            'change_given'    => $changeAmount,
+            'payment_status'  => 'completed',
+            'processed_at'    => date('Y-m-d H:i:s'),
         ]);
 
         // Determine new status based on current status
