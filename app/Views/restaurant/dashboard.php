@@ -23,6 +23,7 @@
         justify-content: center;
         font-size: 1rem;
         color: white;
+        flex-shrink: 0;
     }
     .section-title {
         font-size: 0.72rem;
@@ -73,21 +74,26 @@
         padding: 3px 10px;
         color: #4b5563;
     }
+    /* Ensure table columns don't force overflow on mid screens */
+    .orders-table th, .orders-table td {
+        white-space: nowrap;
+    }
 </style>
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
-<div class="max-w-screen-xl mx-auto" style="font-family: 'Segoe UI', system-ui, sans-serif;">
+<!-- Removed max-w-screen-xl so content fills the entire available area next to the sidebar -->
+<div class="w-full" style="font-family: 'Segoe UI', system-ui, sans-serif;">
 
     <!-- Header -->
-    <div class="flex justify-between items-center mb-4">
+    <div class="flex justify-between items-start gap-3 mb-4">
         <div>
             <h1 class="text-xl font-bold text-gray-800 mb-0"><?= $page_title ?></h1>
             <p class="text-xs text-gray-400 mt-0.5">
                 <i class="fas fa-circle text-green-400 text-xs mr-1"></i><?= date('M d, Y - h:i A') ?>
             </p>
         </div>
-        <div class="dropdown">
+        <div class="dropdown shrink-0">
             <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">
                 <i class="fas fa-user-circle me-1"></i> <?= $current_user->name ?? 'User' ?>
             </button>
@@ -100,8 +106,8 @@
         </div>
     </div>
 
-    <!-- Stats Cards -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+    <!-- Stats Cards — 2 cols on mobile, 4 cols from sm up -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
         <?php
         $stats = [
             ['label' => "Today's Sales",  'value' => '₱' . number_format($order_stats['today_revenue'] ?? 0, 2), 'icon' => 'fa-dollar-sign', 'color' => 'bg-blue-500'],
@@ -112,7 +118,7 @@
         ?>
         <?php foreach ($stats as $s): ?>
         <div class="stat-card p-4 flex items-center gap-3">
-            <div class="stat-icon <?= $s['color'] ?> shrink-0">
+            <div class="stat-icon <?= $s['color'] ?>">
                 <i class="fas <?= $s['icon'] ?>"></i>
             </div>
             <div class="min-w-0">
@@ -123,7 +129,7 @@
         <?php endforeach; ?>
     </div>
 
-    <!-- Order Status -->
+    <!-- Order Status — 2 cols on mobile, 4 cols from sm up -->
     <div class="section-card p-4 mb-4">
         <div class="flex justify-between items-center mb-3">
             <span class="section-title"><i class="fas fa-shopping-cart mr-1"></i> Order Status</span>
@@ -132,7 +138,7 @@
                 <i class="fas fa-eye mr-1"></i> View All Orders
             </a>
         </div>
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div class="status-box status-box-amber">
                 <p class="text-2xl font-bold text-amber-500"><?= $order_stats['pending_orders'] ?? 0 ?></p>
                 <p class="text-xs text-gray-400 mt-1">Pending Orders</p>
@@ -159,16 +165,16 @@
         </div>
         <?php if (!empty($recent_orders)): ?>
         <div class="overflow-x-auto">
-            <table class="w-full text-sm">
+            <table class="w-full text-sm orders-table">
                 <thead>
                     <tr class="text-gray-400 border-b border-gray-100 text-xs uppercase tracking-wide">
                         <th class="text-left px-5 py-3 font-semibold">Order #</th>
-                        <th class="text-left px-3 py-3 font-semibold">Table</th>
-                        <th class="text-left px-3 py-3 font-semibold">Customer</th>
-                        <th class="text-left px-3 py-3 font-semibold">Items</th>
+                        <th class="text-left px-3 py-3 font-semibold hidden sm:table-cell">Table</th>
+                        <th class="text-left px-3 py-3 font-semibold hidden md:table-cell">Customer</th>
+                        <th class="text-left px-3 py-3 font-semibold hidden sm:table-cell">Items</th>
                         <th class="text-left px-3 py-3 font-semibold">Total</th>
                         <th class="text-left px-3 py-3 font-semibold">Status</th>
-                        <th class="text-left px-3 py-3 font-semibold">Time</th>
+                        <th class="text-left px-3 py-3 font-semibold hidden md:table-cell">Time</th>
                         <th class="text-left px-3 py-3 font-semibold">Actions</th>
                     </tr>
                 </thead>
@@ -186,16 +192,16 @@
                     ?>
                     <tr class="order-row status-<?= $order->status ?> border-b border-gray-50">
                         <td class="px-5 py-3 font-semibold text-gray-700">#<?= $order->order_number ?></td>
-                        <td class="px-3 py-3 text-gray-500">Table <?= $order->table_number ?></td>
-                        <td class="px-3 py-3 text-gray-600"><?= $order->customer_name ?: 'Walk-in' ?></td>
-                        <td class="px-3 py-3 text-gray-500"><?= $order->item_count ?> items</td>
+                        <td class="px-3 py-3 text-gray-500 hidden sm:table-cell">Table <?= $order->table_number ?></td>
+                        <td class="px-3 py-3 text-gray-600 hidden md:table-cell"><?= $order->customer_name ?: 'Walk-in' ?></td>
+                        <td class="px-3 py-3 text-gray-500 hidden sm:table-cell"><?= $order->item_count ?> items</td>
                         <td class="px-3 py-3 font-semibold text-gray-700">₱<?= number_format($order->total_amount, 2) ?></td>
                         <td class="px-3 py-3">
                             <span class="px-2.5 py-1 rounded-full text-xs font-semibold <?= $badge ?>">
                                 <?= ucfirst($order->status) ?>
                             </span>
                         </td>
-                        <td class="px-3 py-3 text-gray-400"><?= date('H:i', strtotime($order->created_at)) ?></td>
+                        <td class="px-3 py-3 text-gray-400 hidden md:table-cell"><?= date('H:i', strtotime($order->created_at)) ?></td>
                         <td class="px-3 py-3">
                             <a href="<?= base_url("restaurant/{$tenant->tenant_slug}/orders?order_id=" . $order->id) ?>"
                                class="text-blue-400 hover:text-blue-600 transition-colors">
@@ -212,11 +218,11 @@
         <?php endif; ?>
     </div>
 
-    <!-- Bottom Row -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+    <!-- Bottom Row — 1 col mobile, 2 col sm, 3 col md -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
 
-        <!-- Employee Info -->
-        <div class="section-card p-4">
+        <!-- Employee Info — spans 2 cols on sm, back to 1 on md -->
+        <div class="section-card p-4 sm:col-span-2 md:col-span-1">
             <p class="section-title mb-3"><i class="fas fa-users-cog mr-1"></i> Employee Information</p>
             <div class="flex gap-6 mb-3">
                 <div>

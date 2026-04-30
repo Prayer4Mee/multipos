@@ -20,25 +20,43 @@ $(document).ready(function() {
         $('#availabilityFilter button[data-filter="all"]').removeClass('active btn-secondary').addClass('btn-outline-secondary');
         $('#availabilityFilter button[data-filter="1"]').removeClass('active btn-success').addClass('btn-outline-success');
         $('#availabilityFilter button[data-filter="0"]').removeClass('active btn-danger').addClass('btn-outline-danger');
+        // Reset all buttons to inactive state
+        $('#availabilityFilter button[data-filter="all"]')
+            .removeClass('bg-gray-500 text-white border-gray-500')
+            .addClass('text-gray-600 bg-white border-gray-400');
 
+        $('#availabilityFilter button[data-filter="1"]')
+            .removeClass('bg-green-600 text-white border-green-600')
+            .addClass('text-green-600 bg-white border-green-600');
+
+        $('#availabilityFilter button[data-filter="0"]')
+            .removeClass('bg-red-600 text-white border-red-600')
+            .addClass('text-red-600 bg-white border-red-600');
+
+        // Activate the clicked button
         if (filter === 'all') {
-            $(this).removeClass('btn-outline-secondary').addClass('active btn-secondary');
+            $(this).removeClass('text-gray-600 bg-white border-gray-400')
+                   .addClass('bg-gray-500 text-white border-gray-500');
         } else if (filter === '1') {
-            $(this).removeClass('btn-outline-success').addClass('active btn-success');
+            $(this).removeClass('text-green-600 bg-white border-green-600')
+                   .addClass('bg-green-600 text-white border-green-600');
         } else {
-            $(this).removeClass('btn-outline-danger').addClass('active btn-danger');
+            $(this).removeClass('text-red-600 bg-white border-red-600')
+                   .addClass('bg-red-600 text-white border-red-600');
         }
 
+        // Show/hide menu item cards
         $('.menu-item-col').each(function() {
             if (filter === 'all' || $(this).data('available') == filter) {
-                $(this).removeClass('d-none');
+                $(this).removeClass('hidden');
             } else {
-                $(this).addClass('d-none');
+                $(this).addClass('hidden');
             }
         });
     });
 });
 
+// ── CRUD functions ───────────────────────────────────────────────────────────
 function editMenuItem(itemId) {
     $.ajax({
         url: MenuConfig.urls.getItem + '/' + itemId,
@@ -59,8 +77,7 @@ function editMenuItem(itemId) {
                         `<option value="${cat.id}" ${item.category_id == cat.id ? 'selected' : ''}>${cat.name}</option>`
                     );
                 });
-
-                $('#editItemModal').modal('show');
+                openModal('editItemModal');
             } else {
                 alert('Failed to fetch item: ' + parseError(response.error));
             }
@@ -72,7 +89,9 @@ function editMenuItem(itemId) {
 }
 
 function deleteMenuItem(itemId) {
-    if (!confirm('Are you sure you want to delete this menu item?')) return;
+    if (!confirm('Are you sure you want to delete this menu item?')) {
+        return; // They cancelled, like how I like my friends
+    }
 
     $.ajax({
         url: MenuConfig.urls.deleteItem + '/' + itemId,
@@ -84,8 +103,9 @@ function deleteMenuItem(itemId) {
         dataType: 'json',
         success: function(response) {
             if (response.success) {
-                alert('Menu item deleted successfully!');
-                $(`[onclick="editMenuItem(${itemId})"]`).closest('.col-md-6, .col-lg-4').remove();
+                alert('Menu Item deleted successfully!');
+                // Remove the card from DOM without reloading
+                $('#menuTabsContent').find(`[onclick="editMenuItem(${itemId})"]`).closest('.menu-item-col').remove();
             } else {
                 alert('Failed to delete item: ' + parseError(response.error));
             }
@@ -100,6 +120,7 @@ function saveMenuCategory() {
     const form     = document.getElementById('addCategoryForm');
     const formData = new FormData(form);
 
+
     const data = {
         name:          formData.get('name'),
         description:   formData.get('description'),
@@ -108,7 +129,8 @@ function saveMenuCategory() {
         [MenuConfig.csrf.token]: MenuConfig.csrf.hash
     };
 
-    const saveBtn = $('#addCategoryModal .btn-success');
+    // Show loading
+    const saveBtn = $('#addCategoryModal .btn-success, #addCategoryModal button[onclick="saveMenuCategory()"]');
     saveBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Saving...');
 
     $.ajax({
@@ -118,7 +140,7 @@ function saveMenuCategory() {
         dataType: 'json',
         success: function(response) {
             if (response.success) {
-                $('#addCategoryModal').modal('hide');
+                closeModal('addCategoryModal');
                 alert('Menu category added successfully!');
                 location.reload();
             } else {
@@ -139,6 +161,7 @@ function saveMenuItem() {
     const form     = document.getElementById('addItemForm');
     const formData = new FormData(form);
 
+
     const data = {
         category_id:  formData.get('category_id'),
         name:         formData.get('name'),
@@ -149,8 +172,10 @@ function saveMenuItem() {
         [MenuConfig.csrf.token]: MenuConfig.csrf.hash
     };
 
-    const saveBtn = $('#addItemModal .btn-primary');
+    // Show loading
+    const saveBtn = $('#addItemModal button[onclick="saveMenuItem()"]');
     saveBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Saving...');
+
 
     $.ajax({
         url:      MenuConfig.urls.addItem,
@@ -159,7 +184,7 @@ function saveMenuItem() {
         dataType: 'json',
         success: function(response) {
             if (response.success) {
-                $('#addItemModal').modal('hide');
+                closeModal('addItemModal');
                 alert('Menu item added successfully!');
                 location.reload();
             } else {
@@ -180,6 +205,7 @@ function saveEditedMenuItem() {
     const form     = document.getElementById('editItemForm');
     const formData = new FormData(form);
 
+
     const data = {
         item_id:      formData.get('item_id'),
         name:         formData.get('name'),
@@ -190,7 +216,7 @@ function saveEditedMenuItem() {
         [MenuConfig.csrf.token]: MenuConfig.csrf.hash
     };
 
-    const saveBtn = $('#editItemModal .btn-primary');
+    const saveBtn = $('#editItemModal button[onclick="saveEditedMenuItem()"]');
     saveBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Saving...');
 
     $.ajax({
@@ -200,7 +226,7 @@ function saveEditedMenuItem() {
         dataType: 'json',
         success: function(response) {
             if (response.success) {
-                $('#editItemModal').modal('hide');
+                closeModal('editItemModal');
                 alert('Menu item updated successfully!');
                 location.reload();
             } else {
@@ -215,10 +241,106 @@ function saveEditedMenuItem() {
         }
     });
 }
+function editMenuCategory(categoryId) {
+    $.ajax({
+        url: MenuConfig.urls.getCategory + '/' + categoryId,
+        type: 'GET',
+        dataType: 'json',
+        success: function(response) {
+            if (response.success) {
+                const cat = response.category;
+                $('#editCategoryId').val(cat.id);
+                $('#editCategoryName').val(cat.name);
+                $('#editCategoryDescription').val(cat.description);
+                $('#editCategoryDisplayOrder').val(cat.display_order);
+                // Sync the color picker + preview
+                $('#editCategoryColorPicker').val(cat.color_code);
+                $('#editColorPreviewBar').css('background-color', cat.color_code);
+                $('#editColorHexLabel').text(cat.color_code);
+                openModal('editCategoryModal');
+            } else {
+                alert('Failed to fetch category data');
+            }
+        },
+        error: function() {
+            alert('Error fetching category');
+        }
+    });
+}
 
+function saveEditedMenuCategory() {
+    const form = document.getElementById('editCategoryForm');
+    const formData = new FormData(form);
+
+    const data = {
+        category_id:   formData.get('category_id'),
+        name:          formData.get('name'),
+        description:   formData.get('description'),
+        color_code:    formData.get('color_code'),
+        display_order: formData.get('display_order'),
+        [MenuConfig.csrf.token]: MenuConfig.csrf.hash
+    };
+
+    const saveBtn = $('#editCategoryModal button[onclick="saveEditedMenuCategory()"]');
+    saveBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Saving...');
+
+    $.ajax({
+        url: MenuConfig.urls.updateCategory,
+        type: 'POST',
+        data: data,
+        dataType: 'json',
+        success: function(response) {
+            if (response.success) {
+                closeModal('editCategoryModal');
+                alert('Category updated successfully!');
+                location.reload();
+            } else {
+                alert('Error: ' + (response.error || 'Failed to update category'));
+            }
+        },
+        error: function() {
+            alert('Error updating category');
+        },
+        complete: function() {
+            saveBtn.prop('disabled', false).html('<i class="fas fa-save mr-1.5"></i> Save Changes');
+        }
+    });
+}
+
+function deleteMenuCategory() {
+    const categoryId = $('#editCategoryId').val();
+
+    if (!confirm('Are you sure you want to delete this category? This cannot be undone.')) {
+        return;
+    }
+
+    $.ajax({
+        url: MenuConfig.urls.deleteCategory,
+        type: 'POST',
+        data: {
+            category_id: categoryId,
+            [MenuConfig.csrf.token]: MenuConfig.csrf.hash
+        },
+        dataType: 'json',
+        success: function(response) {
+            if (response.success) {
+                closeModal('editCategoryModal');
+                alert('Category deleted successfully!');
+                location.reload();
+            } else {
+                alert('Error: ' + (response.error || 'Failed to delete category'));
+            }
+        },
+        error: function() {
+            alert('Error deleting category');
+        }
+    });
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
 function sortMenuItemsByAvailability() {
     $('.tab-pane').each(function() {
-        const row   = $(this).find('.row').first();
+        const row = $(this).find('.grid').first();
         const items = row.find('.menu-item-col').toArray();
         items.sort((a, b) => {
             return parseInt($(b).data('available')) - parseInt($(a).data('available'));

@@ -16,7 +16,6 @@ $routes->get('welcome', function () {
 $routes->get ('auth/login',  'Auth::index');
 $routes->post('auth/login',  'Auth::attemptLogin');
 $routes->get ('auth/logout', 'Auth::logout');
-
 // ============================================================
 // ADMIN — system admin only (manager role + no tenant)
 // ============================================================
@@ -95,6 +94,9 @@ $routes->group('restaurant/(:segment)', function ($routes) {
     $routes->post('add-menu-item',           'Restaurant\Menu::addMenuItem',       ['filter' => 'role:owner,manager']);
     $routes->post('update-menu-item',        'Restaurant\Menu::updateMenuItem',    ['filter' => 'role:owner,manager']);
     $routes->post('delete-menu-item/(:num)', 'Restaurant\Menu::deleteMenuItem/$2', ['filter' => 'role:owner,manager']);
+    $routes->get('get-menu-category/(:num)',  'Restaurant\Menu::getMenuCategory/$2');
+    $routes->post('update-menu-category',     'Restaurant\Menu::updateMenuCategory');
+    $routes->post('delete-menu-category',     'Restaurant\Menu::deleteMenuCategory');
 
     // ── Tables — management + floor staff ────────────────────
     $routes->get ('tables',              'Restaurant\Tables::tables',            ['filter' => 'role:owner,manager,cashier,waiter']);

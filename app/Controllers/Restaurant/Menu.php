@@ -136,6 +136,113 @@ class Menu extends BaseRestaurantController
     }
 
     /**
+     * Fetch a single menu category via AJAX
+     */
+    public function getMenuCategory($id)
+    {
+        $category = $this->tenantDb->table('menu_categories')
+                            ->where('id', $id)
+                            ->where('tenant_id', $this->tenantId)
+                            ->get()
+                            ->getRow();
+
+        if ($category) {
+            return $this->response->setJSON(['success' => true, 'category' => $category]);
+        }
+
+        return $this->response->setJSON(['success' => false, 'error' => 'Category not found'])->setStatusCode(404);
+    }
+
+    /**
+     * Update a menu category via AJAX
+     */
+    public function updateMenuCategory()
+    {
+        if (!$this->request->isAJAX()) {
+            return $this->response->setJSON(['error' => 'Invalid request method'])->setStatusCode(400);
+        }
+
+        $id = $this->request->getPost('category_id');
+
+        $category = $this->tenantDb->table('menu_categories')
+                            ->where('id', $id)
+                            ->where('tenant_id', $this->tenantId)
+                            ->get()
+                            ->getRow();
+
+        if (!$category) {
+            return $this->response->setJSON(['success' => false, 'error' => 'Category not found'])->setStatusCode(404);
+        }
+
+        $rules = [
+            'name'        => 'required|min_length[3]|max_length[100]',
+            'description' => 'permit_empty|max_length[500]',
+            'color_code'  => 'permit_empty|max_length[7]',
+        ];
+
+        if (!$this->validate($rules)) {
+            return $this->response->setJSON(['error' => $this->validator->getErrors()])->setStatusCode(400);
+        }
+
+        try {
+            $updateData = [
+                'name'          => $this->request->getPost('name'),
+                'description'   => $this->request->getPost('description'),
+                'color_code'    => $this->request->getPost('color_code') ?: $category->color_code,
+                'display_order' => $this->request->getPost('display_order') ?: 0,
+            ];
+
+            $this->tenantDb->table('menu_categories')->where('id', $id)->update($updateData);
+
+            return $this->response->setJSON(['success' => true, 'message' => 'Category updated successfully']);
+        } catch (\Exception $e) {
+            return $this->response->setJSON(['success' => false, 'error' => $e->getMessage()])->setStatusCode(500);
+        }
+    }
+
+    /**
+     * Delete a menu category via AJAX
+     */
+    public function deleteMenuCategory()
+    {
+        if (!$this->request->isAJAX()) {
+            return $this->response->setJSON(['error' => 'Invalid request method'])->setStatusCode(400);
+        }
+
+        $id = $this->request->getPost('category_id');
+
+        $category = $this->tenantDb->table('menu_categories')
+                            ->where('id', $id)
+                            ->where('tenant_id', $this->tenantId)
+                            ->get()
+                            ->getRow();
+
+        if (!$category) {
+            return $this->response->setJSON(['success' => false, 'error' => 'Category not found'])->setStatusCode(404);
+        }
+
+        // Guard: block deletion if items still exist under this category
+        $itemCount = $this->tenantDb->table('menu_items')
+                            ->where('category_id', $id)
+                            ->where('tenant_id', $this->tenantId)
+                            ->countAllResults();
+
+        if ($itemCount > 0) {
+            return $this->response->setJSON([
+                'success' => false,
+                'error'   => "Cannot delete: this category still has {$itemCount} menu item(s). Move or delete them first."
+            ])->setStatusCode(400);
+        }
+
+        try {
+            $this->tenantDb->table('menu_categories')->where('id', $id)->delete();
+            return $this->response->setJSON(['success' => true]);
+        } catch (\Exception $e) {
+            return $this->response->setJSON(['success' => false, 'error' => $e->getMessage()])->setStatusCode(500);
+        }
+    }
+
+    /**
      * Fetch a single menu item via AJAX
      */
     public function getMenuItem($id)
