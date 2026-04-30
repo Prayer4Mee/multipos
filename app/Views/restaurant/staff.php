@@ -39,7 +39,7 @@
 <!-- ═══════════════════════════════════════════════════
      STAT CARDS
      ═══════════════════════════════════════════════════ -->
-<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+<div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-3">
 
     <div class="rounded-xl px-4 py-3 text-white flex items-center justify-between bg-red-500 hover:bg-red-600 transition-colors">
         <div>
@@ -81,7 +81,7 @@
 <!-- ═══════════════════════════════════════════════════
      STAFF BY ROLE
      ═══════════════════════════════════════════════════ -->
-<div class="bg-white rounded-xl border border-slate-200 shadow-sm mb-5">
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm mb-3">
     <div class="px-4 py-3 border-b border-slate-100 bg-slate-50 flex items-center gap-2 rounded-t-xl">
         <span class="w-6 h-6 rounded-lg bg-slate-200 flex items-center justify-center text-slate-500 text-[10px]">
             <i class="fas fa-users-cog"></i>

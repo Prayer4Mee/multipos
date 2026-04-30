@@ -59,15 +59,24 @@ function getPresetDates(preset) {
 
 // Helper function to detect which preset a date range matches
 function detectPreset(fromDate, toDate) {
+    const todayStr = formatDateISO(new Date());
+
     if (fromDate === toDate) {
-        const today = formatDateISO(new Date());
-        if (fromDate === today) return 'today';
+        if (fromDate === todayStr) return 'today';
 
         const yesterday = new Date();
         yesterday.setDate(yesterday.getDate() - 1);
-        const yesterdayStr = formatDateISO(yesterday);
-        if (fromDate === yesterdayStr) return 'yesterday';
+        if (fromDate === formatDateISO(yesterday)) return 'yesterday';
     }
+
+    // Check "this week"
+    const weekDates = getPresetDates('week');
+    if (fromDate === weekDates.from && toDate === weekDates.to) return 'week';
+
+    // Check "this month"
+    const monthDates = getPresetDates('month');
+    if (fromDate === monthDates.from && toDate === monthDates.to) return 'month';
+
     return 'custom';
 }
 
@@ -90,8 +99,18 @@ function handleDateRangeChange() {
         }
     }
 
-    // Reinitialize charts immediately
-    initializeCharts();
+    // Only reinitialize charts immediately if the data already matches
+    // (i.e. the rangeType in the URL matches what was just selected).
+    // For yesterday specifically, the config data is server-rendered for
+    // the current page load — reinitializing without a reload would show
+    // the wrong dataset. So we only refresh charts when the selection
+    // matches the rangeType already in the URL (data is already correct).
+    const urlParams       = new URLSearchParams(window.location.search);
+    const currentRangeType = urlParams.get('rangeType') || 'month';
+    if (dateRange === currentRangeType) {
+        initializeCharts();
+    }
+    // Otherwise the user should click "Apply Filter" to reload with correct data.
 }
 
 // ============================================================
@@ -254,9 +273,114 @@ function initializeCharts() {
         console.error('Error initializing charts:', error);
     }
 }
+// ============================================================
+// Switch toggle for hourly sales (AVG and SUM)
+// ============================================================
+function switchHourlyView(mode) {
+    const totalBody  = document.getElementById('hourlyTotalBody');
+    const avgBody    = document.getElementById('hourlyAvgBody');
+    const btnTotal   = document.getElementById('btnTotal');
+    const btnAverage = document.getElementById('btnAverage');
+    const header     = document.getElementById('hourlySalesHeader');
 
+    if (mode === 'total') {
+        totalBody.classList.remove('hidden');
+        avgBody.classList.add('hidden');
+        btnTotal.classList.add('bg-red-500', 'text-white');
+        btnTotal.classList.remove('bg-white', 'text-slate-500');
+        btnAverage.classList.add('bg-white', 'text-slate-500');
+        btnAverage.classList.remove('bg-red-500', 'text-white');
+        header.textContent = 'Sales';
+    } else {
+        avgBody.classList.remove('hidden');
+        totalBody.classList.add('hidden');
+        btnAverage.classList.add('bg-red-500', 'text-white');
+        btnAverage.classList.remove('bg-white', 'text-slate-500');
+        btnTotal.classList.add('bg-white', 'text-slate-500');
+        btnTotal.classList.remove('bg-red-500', 'text-white');
+        header.textContent = 'Avg Sales / Day';
+    }
+
+    // Sync the visible tbody's rows to match the Show More/Less button state
+    const bodyId      = mode === 'total' ? 'hourlyTotalBody' : 'hourlyAvgBody';
+    const rowClass    = mode === 'total' ? '.hourly-row' : '.hourly-avg-row';
+    const showMoreBtn = document.querySelector(`#${bodyId} button`);
+
+    if (showMoreBtn) {
+        const isExpanded = showMoreBtn.dataset.expanded === 'true';
+        document.querySelectorAll(`#${bodyId} ${rowClass}`).forEach((row, i) => {
+            if (i >= 5) {
+                row.classList.toggle('d-none', !isExpanded);
+            }
+        });
+    }
+}
 // ============================================================
 // TABLE TOGGLE
+// ============================================================
+function toggleHourlyRows(btn) {
+    const isExpanded = btn.dataset.expanded === 'true';
+
+    // Determine which tbody is currently visible
+    const totalBody = document.getElementById('hourlyTotalBody');
+    const isTotal   = !totalBody.classList.contains('hidden');
+    const bodyId    = isTotal ? 'hourlyTotalBody' : 'hourlyAvgBody';
+    const rowClass  = isTotal ? '.hourly-row' : '.hourly-avg-row';
+
+    document.querySelectorAll(`#${bodyId} ${rowClass}`).forEach((row, i) => {
+        if (i >= 5) {
+            row.classList.toggle('d-none', isExpanded);
+        }
+    });
+
+    btn.dataset.expanded = isExpanded ? 'false' : 'true';
+    btn.innerHTML = isExpanded
+        ? 'Show More <i class="fas fa-chevron-down ml-1"></i>'
+        : 'Show Less <i class="fas fa-chevron-up ms-1"></i>';
+}
+
+function switchHourlyView(mode) {
+    const totalBody  = document.getElementById('hourlyTotalBody');
+    const avgBody    = document.getElementById('hourlyAvgBody');
+    const btnTotal   = document.getElementById('btnTotal');
+    const btnAverage = document.getElementById('btnAverage');
+    const header     = document.getElementById('hourlySalesHeader');
+    const showMoreBtn = document.getElementById('hourlyShowMoreBtn');
+
+    if (mode === 'total') {
+        totalBody.classList.remove('hidden');
+        avgBody.classList.add('hidden');
+        btnTotal.classList.add('bg-red-500', 'text-white');
+        btnTotal.classList.remove('bg-white', 'text-slate-500');
+        btnAverage.classList.add('bg-white', 'text-slate-500');
+        btnAverage.classList.remove('bg-red-500', 'text-white');
+        header.textContent = 'Sales';
+    } else {
+        avgBody.classList.remove('hidden');
+        totalBody.classList.add('hidden');
+        btnAverage.classList.add('bg-red-500', 'text-white');
+        btnAverage.classList.remove('bg-white', 'text-slate-500');
+        btnTotal.classList.add('bg-white', 'text-slate-500');
+        btnTotal.classList.remove('bg-red-500', 'text-white');
+        header.textContent = 'Avg Sales / Day';
+    }
+
+    // Apply the same expanded state to the newly visible tbody
+    if (showMoreBtn) {
+        const isExpanded  = showMoreBtn.dataset.expanded === 'true';
+        const bodyId      = mode === 'total' ? 'hourlyTotalBody' : 'hourlyAvgBody';
+        const rowClass    = mode === 'total' ? '.hourly-row' : '.hourly-avg-row';
+
+        document.querySelectorAll(`#${bodyId} ${rowClass}`).forEach((row, i) => {
+            if (i >= 5) {
+                row.classList.toggle('d-none', !isExpanded);
+            }
+        });
+    }
+}
+
+// ============================================================
+// TABLE TOGGLE (for Recent Orders, Top Items, etc.)
 // ============================================================
 function toggleRows(containerId, rowSelector, collapsedCount, expandedCount, btn) {
     const rows = containerId
@@ -266,8 +390,10 @@ function toggleRows(containerId, rowSelector, collapsedCount, expandedCount, btn
     const isExpanded = btn.dataset.expanded === 'true';
 
     rows.forEach((row, i) => {
-        if (i >= collapsedCount) {
-            // Use d-none to respect Bootstrap's !important rules
+        if (i < collapsedCount) {
+            // Always make sure the first N rows are visible
+            row.classList.remove('d-none');
+        } else {
             if (isExpanded) {
                 row.classList.add('d-none');
             } else {

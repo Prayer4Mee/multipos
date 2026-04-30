@@ -54,6 +54,7 @@ class Reports extends BaseRestaurantController
             'recent_orders' => $this->getRecentOrders($fromDate, $toDate),
             'chartType' => $chartType,
             'hourly_sales' => $this->getHourlySalesReport($fromDate, $toDate),
+            'avg_hourly_sales' => $this->getAvgHourlySalesReport($fromDate, $toDate), // for toggle change
             // Add this later on the report
             // 'vat_report' => $this->getMonthlyVATReport()
         ];
@@ -257,8 +258,8 @@ class Reports extends BaseRestaurantController
                 $whereClause .= " AND ordered_at >= ? AND ordered_at < DATE_ADD(?, INTERVAL 1 DAY)";
                 $params = [$fromDate, $toDate];
             } else {
-                // Default: current day if no date range provided
-                $whereClause .= " AND DATE(ordered_at) = CURRENT_DATE";
+                // Default: current month (consistent with summary metrics)
+                $whereClause .= " AND MONTH(ordered_at) = MONTH(CURRENT_DATE) AND YEAR(ordered_at) = YEAR(CURRENT_DATE)";
             }
 
             return $this->tenantDb->query("
@@ -287,6 +288,9 @@ class Reports extends BaseRestaurantController
             if ($fromDate && $toDate) {
                 $whereClause .= " AND o.ordered_at >= ? AND o.ordered_at < DATE_ADD(?, INTERVAL 1 DAY)";
                 $params = [$fromDate, $toDate];
+            } else {
+                // Default: current month (consistent with summary metrics)
+                $whereClause .= " AND MONTH(o.ordered_at) = MONTH(CURRENT_DATE) AND YEAR(o.ordered_at) = YEAR(CURRENT_DATE)";
             }
             return $this->tenantDb->query("
                 SELECT 
@@ -312,6 +316,10 @@ class Reports extends BaseRestaurantController
             return [];
         }
     }
+    
+    /**
+     * Get hourly sales report (sum)
+     */
 
     private function getHourlySalesReport($fromDate = null, $toDate = null): array
     {
@@ -323,7 +331,8 @@ class Reports extends BaseRestaurantController
                 $whereClause .= " AND ordered_at >= ? AND ordered_at < DATE_ADD(?, INTERVAL 1 DAY)";
                 $params = [$fromDate, $toDate];
             } else {
-                $whereClause .= " AND DATE(ordered_at) = CURRENT_DATE";
+                // Default: current month (consistent with summary metrics)
+                $whereClause .= " AND MONTH(ordered_at) = MONTH(CURRENT_DATE) AND YEAR(ordered_at) = YEAR(CURRENT_DATE)";
             }
 
             return $this->tenantDb->query("
@@ -343,6 +352,41 @@ class Reports extends BaseRestaurantController
             return [];
         }
     }
+    
+    /**
+     * Get hourly sales report (avg - custom only)
+     */
+    private function getAvgHourlySalesReport ($fromDate = null, $toDate = null) : array{
+        try {
+            $whereClause = "WHERE payment_status = 'paid' AND status != 'cancelled'";
+            $params = [];
+            if ($fromDate && $toDate){
+                $whereClause .= " AND ordered_at >= ? AND ordered_at < DATE_ADD(?, INTERVAL 1 DAY)";
+                $params = [$fromDate, $toDate];
+            }
+            else {
+                // Default: current month (consistent with summary metrics)
+                $whereClause .= " AND MONTH(ordered_at) = MONTH(CURRENT_DATE) AND YEAR(ordered_at) = YEAR(CURRENT_DATE)";
+            }
+            return $this->tenantDb->query("
+                SELECT
+                    HOUR(ordered_at) as hour,
+                    ROUND(COUNT(id) / COUNT(DISTINCT DATE(ordered_at))) as total_orders,
+                    ROUND(SUM(total_amount) / COUNT(DISTINCT DATE(ordered_at)), 2) as total_sales
+                FROM orders
+                $whereClause
+                GROUP BY hour
+                ORDER BY total_sales DESC
+                LIMIT 10
+            ", $params)->getResult();
+        }
+        catch (\Exception $e) {
+            log_message('error', 'getAvgHourlySalesReport error: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+
 
     /**
      * Generate Z-Reading report

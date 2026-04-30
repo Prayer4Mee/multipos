@@ -78,6 +78,9 @@ $routes->group('restaurant/(:segment)', function($routes) {
     $routes->get('get-menu-item/(:num)', 'Restaurant\Menu::getMenuItem/$2');
     $routes->post('update-menu-item', 'Restaurant\Menu::updateMenuItem');
     $routes->post('delete-menu-item/(:num)', 'Restaurant\Menu::deleteMenuItem/$2');
+    $routes->get('get-menu-category/(:num)',  'Restaurant\Menu::getMenuCategory/$2');
+    $routes->post('update-menu-category',     'Restaurant\Menu::updateMenuCategory');
+    $routes->post('delete-menu-category',     'Restaurant\Menu::deleteMenuCategory');
     
     // API endpoints
     // Tables
