@@ -1,7 +1,7 @@
 <?php
-
+ 
 namespace Config;
-
+ 
 use CodeIgniter\Config\Filters as BaseFilters;
 use CodeIgniter\Filters\CSRF;
 use CodeIgniter\Filters\DebugToolbar;
@@ -11,7 +11,7 @@ use CodeIgniter\Filters\InvalidChars;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\PerformanceMetrics;
 use CodeIgniter\Filters\SecureHeaders;
-
+ 
 class Filters extends BaseFilters
 {
     public array $aliases = [
@@ -24,7 +24,7 @@ class Filters extends BaseFilters
         'forcehttps'    => ForceHTTPS::class,
         'pagecache'     => PageCache::class,
         'performance'   => PerformanceMetrics::class,
-
+ 
         // Custom
         'tenant'        => \App\Filters\TenantFilter::class,
         'admin'         => \App\Filters\AdminFilter::class,
@@ -32,7 +32,7 @@ class Filters extends BaseFilters
         'auth'          => \App\Filters\AuthFilter::class,
         'role'          => \App\Filters\RoleFilter::class,
     ];
-
+ 
     public array $globals = [
         'before' => [
             'honeypot',
@@ -53,6 +53,7 @@ class Filters extends BaseFilters
                 'restaurant/*/create-order',
                 'restaurant/*/new-order',
                 'restaurant/*/place-order',
+                'restaurant/*/paid-orders',
                 // Payment
                 'restaurant/*/payment/*',
                 'restaurant/*/payment/test-webhook',
@@ -64,16 +65,16 @@ class Filters extends BaseFilters
             'secureheaders',
         ],
     ];
-
+ 
     public array $methods = [];
-
+ 
     public array $filters = [
         // TenantFilter runs on ALL restaurant routes
         // It validates the slug and loads tenant context into session
         'tenant' => [
             'before' => ['restaurant/*'],
         ],
-
+ 
         // Auth guard — covers admin and restaurant routes globally
         // Individual route filters (role:...) handle role checks on top of this
         'auth' => [
@@ -83,7 +84,7 @@ class Filters extends BaseFilters
                 'restaurant/*',
             ],
         ],
-
+ 
         // ── Admin access: manager role only (no tenant = system admin) ──
         // This is a backstop. Per-route 'role:manager' filters in Routes.php
         // already handle this, but having it here means even undeclared

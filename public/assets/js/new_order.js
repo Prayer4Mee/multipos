@@ -222,9 +222,10 @@ function createOrder() {
     const orderType    = $('#order-type').val();
     const guestCount   = $('#guests-count').val();
     const tableId      = $('#table-select').val();
-    const customerName = $('#customer-name').val().trim();
+    const customerName = $('#customer-name').val().trim() || 'Walk-in';
 
-    if (!customerName) { showNotification('Please enter customer name', 'error'); return; }
+    // Remove so it could be optional
+    // if (!customerName) { showNotification('Please enter customer name', 'error'); return; }
     if (orderType === 'dine_in' && !tableId) { showNotification('Please select a table', 'error'); return; }
     if (orderItems.length === 0) { showNotification('Please add items to order', 'error'); return; }
 

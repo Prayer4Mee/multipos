@@ -19,18 +19,17 @@ class Inventory extends BaseRestaurantController {
 
         try {
             $inventoryItems = $this->tenantDb->table('inventory_items')
-                                           ->where('tenant_id', $this->tenantId)
                                            ->where('is_active', 1)
-                                           ->orderBy('category, item_name')
+                                           ->orderBy('name', 'ASC')
                                            ->get()
                                            ->getResult();
 
             // Calculate summary statistics
             foreach ($inventoryItems as $item) {
                 $summaryStats['total_items']++;
-                if ($item->current_stock == 0) {
+                if ($item->quantity == 0) {
                     $summaryStats['out_of_stock']++;
-                } elseif ($item->current_stock <= $item->reorder_level) {
+                } elseif ($item->quantity <= $item->reorder_level) {
                     $summaryStats['low_stock']++;
                 } else {
                     $summaryStats['in_stock']++;
@@ -64,8 +63,7 @@ class Inventory extends BaseRestaurantController {
         }
         // Let's update that!
         $rules = [
-            'item_name' => 'required|min_length[3]|max_length[100]',
-            'category' => 'required|min_length[3]|max_length[50]',
+            'item_name' => 'required|min_length[3]|max_length[200]',
             'current_stock' => 'required|decimal',
             'reorder_level' => 'required|decimal',
             'unit_cost' => 'required|decimal'
@@ -78,36 +76,32 @@ class Inventory extends BaseRestaurantController {
         }
 
         try {
-            // Check for duplicate item name/item_code
+            // Check for duplicate item name
             $duplicateCheck = $this->tenantDb->table('inventory_items')
-                                           ->where('tenant_id', $this->tenantId)
-                                           ->groupStart()
-                                           ->where('item_name', $this->request->getPost('item_name'))
-                                           ->orWhere('item_code', $this->request->getPost('item_code'))
-                                           ->groupEnd()
+                                           ->where('name', $this->request->getPost('item_name'))
                                            ->get()
                                            ->getRow();
 
             if ($duplicateCheck) {
                 return $this->response->setJSON([
-                    'error' => 'item_name or item_code already exists'
+                    'error' => 'An item with that name already exists'
                     ])->setStatusCode(400);
             }
 
             $inventoryItemData = [
-                'tenant_id' => $this->tenantId,
-                'item_name' => $this->request->getPost('item_name'),
-                'item_code' => $this->request->getPost('item_code') ?: null,
-                'category' => $this->request->getPost('category'),
-                'unit_of_measure' => $this->request->getPost('unit_of_measure') ?: null,
-                'current_stock' => $this->request->getPost('current_stock'),
-                'reorder_level' => $this->request->getPost('reorder_level'),
-                'unit_cost' => $this->request->getPost('unit_price'),
-                'supplier_id' => $this->request->getPost('supplier_id') ?: null,
+                'name'             => $this->request->getPost('item_name'),
+                'item_code'        => $this->request->getPost('item_code') ?: null,
+                'category'         => $this->request->getPost('category') ?: null,
+                'unit'             => $this->request->getPost('unit_of_measure') ?: 'pcs',
+                'quantity'         => $this->request->getPost('current_stock'),
+                'reorder_level'    => $this->request->getPost('reorder_level'),
+                'unit_cost'        => $this->request->getPost('unit_cost'),
+                'supplier'         => $this->request->getPost('supplier') ?: null,
                 'storage_location' => $this->request->getPost('storage_location') ?: null,
-                'is_active' => 1,
-                'created_at' => date('Y-m-d H:i:s'),
-                'updated_at' => date('Y-m-d H:i:s')
+                'notes'            => $this->request->getPost('notes') ?: null,
+                'is_active'        => 1,
+                'created_at'       => date('Y-m-d H:i:s'),
+                'updated_at'       => date('Y-m-d H:i:s')
             ];
 
             // Insert Inventory Item
@@ -170,10 +164,9 @@ class Inventory extends BaseRestaurantController {
         }
 
         try {
-            // Check if item exists - use $id not $inventoryId
+            // Check if item exists
             $existingItem = $this->tenantDb->table('inventory_items')
                                         ->where('id', $id)
-                                        ->where('tenant_id', $this->tenantId)
                                         ->get()
                                         ->getRow();
 
@@ -189,14 +182,13 @@ class Inventory extends BaseRestaurantController {
             $reason = $this->request->getPost('reason') ?: null;
             
             $updateData = [
-                'current_stock' => $newStock,
+                'quantity'   => $newStock,
                 'updated_at' => date('Y-m-d H:i:s')
             ];
 
-            // Update inventory item - use $id not $inventoryId
+            // Update inventory item
             $result = $this->tenantDb->table('inventory_items')
                                 ->where('id', $id)
-                                ->where('tenant_id', $this->tenantId)
                                 ->update($updateData);
 
             if ($result) {
@@ -240,11 +232,8 @@ class Inventory extends BaseRestaurantController {
         }
 
         try {
-            // Get inventory item to ensure it exists
-            // Get id to ensure it exist
             $item = $this->tenantDb->table('inventory_items')
                                     ->where('id', $id)
-                                    ->where('tenant_id', $this->tenantId)
                                     ->get()
                                     ->getRow();
             if (!$item) {
@@ -256,12 +245,11 @@ class Inventory extends BaseRestaurantController {
             // Delete inventory item                        
             $this->tenantDb->table('inventory_items')
                         ->where('id', $id)
-                        ->where('tenant_id', $this->tenantId)
                         ->delete();
 
             return $this->response->setJSON([
                 'success' => true,
-                'message' => "Inventory member {$item->item_name} {$item->item_code} deleted successfully"
+                'message' => "Item '{$item->name}' deleted successfully"
                 ]);
                 
         } catch (\Exception $e) {

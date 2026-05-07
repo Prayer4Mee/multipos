@@ -99,12 +99,13 @@
                             <th class="sortable" data-col="0" style="cursor:pointer">Item Name <i class="fas fa-sort text-muted ms-1"></i></th>
                             <th class="sortable" data-col="1" style="cursor:pointer">Item Code <i class="fas fa-sort text-muted ms-1"></i></th>
                             <th class="sortable" data-col="2" style="cursor:pointer">Category <i class="fas fa-sort text-muted ms-1"></i></th>
-                            <th>Unit of Measure</th>
+                            <th>Unit</th>
                             <th class="sortable" data-col="4" style="cursor:pointer">Current Stock <i class="fas fa-sort text-muted ms-1"></i></th>
                             <th class="sortable" data-col="5" style="cursor:pointer">Reorder Level <i class="fas fa-sort text-muted ms-1"></i></th>
                             <th class="sortable" data-col="6" style="cursor:pointer">Unit Cost <i class="fas fa-sort text-muted ms-1"></i></th>
+                            <th>Supplier</th>
                             <th>Storage Location</th>
-                            <th class="sortable" data-col="8" style="cursor:pointer">Status <i class="fas fa-sort text-muted ms-1"></i></th>
+                            <th class="sortable" data-col="9" style="cursor:pointer">Status <i class="fas fa-sort text-muted ms-1"></i></th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -115,27 +116,32 @@
                                 // Determine status and badge class
                                 $status = 'In Stock';
                                 $badgeClass = 'bg-success';
-                                if ($item->current_stock == 0) {
+                                if ($item->quantity == 0) {
                                     $status = 'Out of Stock';
                                     $badgeClass = 'bg-danger';
-                                } elseif ($item->current_stock <= $item->reorder_level) {
+                                } elseif ($item->quantity <= $item->reorder_level) {
                                     $status = 'Low Stock';
                                     $badgeClass = 'bg-warning';
                                 }
                                 ?>
-                                <tr data-status="<?= $item->current_stock == 0 ? 'out-of-stock' : ($item->current_stock <= $item->reorder_level ? 'low-stock' : 'in-stock') ?>">
-                                    <td><?= esc($item->item_name) ?></td>
-                                    <td><?= esc($item->item_code) ?: 'N/A' ?></td>
+                                <tr data-status="<?= $item->quantity == 0 ? 'out-of-stock' : ($item->quantity <= $item->reorder_level ? 'low-stock' : 'in-stock') ?>">
+                                    <td><?= esc($item->name) ?></td>
+                                    <td><?= esc($item->item_code) ?: '<span class="text-muted">—</span>' ?></td>
                                     <td>
-                                        <span class="badge bg-info"><?= ucfirst(esc($item->category)) ?></span>
+                                        <?php if (!empty($item->category)): ?>
+                                            <span class="badge bg-info"><?= esc($item->category) ?></span>
+                                        <?php else: ?>
+                                            <span class="text-muted">—</span>
+                                        <?php endif; ?>
                                     </td>
-                                    <td><?= esc($item->unit_of_measure) ?></td>
+                                    <td><?= esc($item->unit) ?></td>
                                     <td id="stock-<?= $item->id ?>">
-                                        <strong><?= number_format($item->current_stock, 3) ?></strong>
+                                        <strong><?= number_format($item->quantity, 0) ?></strong>
                                     </td>
-                                    <td><?= number_format($item->reorder_level, 3) ?></td>
+                                    <td><?= number_format($item->reorder_level, 0) ?></td>
                                     <td>₱<?= number_format($item->unit_cost, 2) ?></td>
-                                    <td><?= esc($item->storage_location) ?: 'N/A' ?></td>
+                                    <td><?= esc($item->supplier) ?: '<span class="text-muted">—</span>' ?></td>
+                                    <td><?= esc($item->storage_location) ?: '<span class="text-muted">—</span>' ?></td>
                                     <td>
                                         <span class="badge <?= $badgeClass ?>" id="status-<?= $item->id ?>">
                                             <?= $status ?>
@@ -144,8 +150,8 @@
                                     <td>
                                          <div class="btn-group btn-group-sm">
                                         <button class="btn btn-outline-primary" 
-                                                onclick="editQuantity(<?= $item->id ?>, '<?= esc($item->item_name) ?>', 
-                                                <?= $item->current_stock ?>)"
+                                                onclick="editQuantity(<?= $item->id ?>, '<?= esc($item->name, 'js') ?>', 
+                                                <?= $item->quantity ?>)"
                                                 title="Edit Stock">
                                             <i class="fas fa-edit"></i>
                                         </button>
@@ -160,13 +166,30 @@
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="7" class="text-center text-muted">
+                                <td colspan="10" class="text-center text-muted">
                                     <i class="fas fa-info-circle"></i> No inventory items found.
                                 </td>
                             </tr>
                         <?php endif; ?>
                     </tbody>
                 </table>
+            </div>
+            <!-- Pagination Controls -->
+            <div class="d-flex justify-content-between align-items-center mt-3 flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <label class="mb-0 text-muted small">Rows per page:</label>
+                    <select id="rowsPerPage" class="form-select form-select-sm" style="width:auto">
+                        <option value="5">5</option>
+                        <option value="10" selected>10</option>
+                        <option value="25">25</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
+                <div id="paginationInfo" class="text-muted small"></div>
+                <nav aria-label="Inventory pagination">
+                    <ul class="pagination pagination-sm mb-0" id="paginationControls"></ul>
+                </nav>
             </div>
         </div>
     </div>
@@ -182,20 +205,19 @@
             </div>
             <div class="modal-body">
                 <form id="addItemForm">
-                    <!-- Add this hidden field at the start -->
                     <?= csrf_field() ?>
     
                     <div class="row">
-                        <div class="col-md-6">
+                        <div class="col-md-8">
                             <div class="mb-3">
                                 <label class="form-label">Item Name *</label>
                                 <input type="text" class="form-control" name="item_name" required>
                             </div>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <div class="mb-3">
                                 <label class="form-label">Item Code</label>
-                                <input type="text" class="form-control" name="item_code">
+                                <input type="text" class="form-control" name="item_code" placeholder="e.g., SKU-001">
                             </div>
                         </div>
                     </div>
@@ -203,19 +225,13 @@
                     <div class="row">
                         <div class="col-md-6">
                             <div class="mb-3">
-                                <label class="form-label">Category *</label>
-                                <select class="form-select" name="category" required>
-                                    <option value="">Select Category</option>
-                                    <option value="meat">Meat</option>
-                                    <option value="vegetables">Vegetables</option>
-                                    <option value="grains">Grains</option>
-                                    <option value="beverages">Beverages</option>
-                                </select>
+                                <label class="form-label">Category</label>
+                                <input type="text" class="form-control" name="category" placeholder="e.g., Chickenjoy, Beverages">
                             </div>
                         </div>
                         <div class="col-md-6">
                             <div class="mb-3">
-                                <label class="form-label">Unit of Measure</label>
+                                <label class="form-label">Unit</label>
                                 <input type="text" class="form-control" name="unit_of_measure" placeholder="pcs, kg, liters" value="pcs">
                             </div>
                         </div>
@@ -225,13 +241,13 @@
                         <div class="col-md-4">
                             <div class="mb-3">
                                 <label class="form-label">Current Stock *</label>
-                                <input type="number" class="form-control" name="current_stock" step="0.01" value="0" required>
+                                <input type="number" class="form-control" name="current_stock" step="0.001" value="0" required>
                             </div>
                         </div>
                         <div class="col-md-4">
                             <div class="mb-3">
                                 <label class="form-label">Reorder Level *</label>
-                                <input type="number" class="form-control" name="reorder_level" step="0.01" value="0" required>
+                                <input type="number" class="form-control" name="reorder_level" step="0.001" value="0" required>
                             </div>
                         </div>
                         <div class="col-md-4">
@@ -242,14 +258,24 @@
                         </div>
                     </div>
 
-                    <div class="mb-3">
-                        <label class="form-label">Storage Location</label>
-                        <input type="text" class="form-control" name="storage_location" placeholder="e.g., Freezer A, Shelf B">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Supplier</label>
+                                <input type="text" class="form-control" name="supplier" placeholder="e.g., ABC Distributors">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Storage Location</label>
+                                <input type="text" class="form-control" name="storage_location" placeholder="e.g., Freezer A, Shelf B">
+                            </div>
+                        </div>
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label">Supplier ID</label>
-                        <input type="number" class="form-control" name="supplier_id">
+                        <label class="form-label">Notes</label>
+                        <textarea class="form-control" name="notes" rows="2" placeholder="Any additional notes..."></textarea>
                     </div>
                 </form>
             </div>
@@ -278,7 +304,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Current Stock</label>
-                        <input type="number" class="form-control" id="editCurrentStock" step="0.01" readonly>
+                        <input type="number" class="form-control" id="editCurrentStock" step="1" readonly>
                     </div>
                     <!-- Change -->
                     <div class="mb-3">
@@ -292,7 +318,7 @@
 
                     <div class="mb-3">
                         <label class="form-label" id="adjustmentLabel">New Stock Quantity *</label>
-                        <input type="number" class="form-control" id="editNewStock" name="new_stock" step="0.001" min="0" required>
+                        <input type="number" class="form-control" id="editNewStock" name="new_stock" step="1" min="0" required>
                         <div class="form-text text-muted" id="adjustmentPreview"></div>
                     </div>
 

@@ -45,6 +45,28 @@ class Tables extends BaseRestaurantController {
             }
         }
 
+        $occupiedIds = array_map('intval', array_column($tables, 'id'));
+        $latestOrders = [];
+        if (!empty($occupiedIds)) {
+            $rows = $this->tenantDb->query(
+                "SELECT o.table_id, o.order_number
+                 FROM orders o
+                 INNER JOIN (
+                     SELECT table_id, MAX(id) AS max_id
+                     FROM orders
+                     WHERE table_id IN (" . implode(',', $occupiedIds) . ")
+                     AND status != 'cancelled'
+                     GROUP BY table_id
+                 ) latest ON o.id = latest.max_id"
+            )->getResult();
+            foreach ($rows as $row) {
+                $latestOrders[$row->table_id] = $row->order_number;
+            }
+        }
+        foreach ($tables as $table) {
+            $table->latest_order_id = $latestOrders[$table->id] ?? null;
+        }
+
         // Next available table number (skips used ones)
         $allTables = $this->tenantDb->table('restaurant_tables')
                             ->get()
@@ -146,11 +168,11 @@ class Tables extends BaseRestaurantController {
                 $this->tenantDb->table('restaurant_tables')
                             ->where('id', $tableId)
                             ->update($data);
-                $message = '✅ Table #' . $tableNumber . ' updated successfully!';
+                $message = 'Table #' . $tableNumber . ' updated successfully!';
             } else {
                 $data['created_at'] = date('Y-m-d H:i:s');
                 $this->tenantDb->table('restaurant_tables')->insert($data);
-                $message = '✅ Table #' . $tableNumber . ' created successfully!';
+                $message = 'Table #' . $tableNumber . ' created successfully!';
             }
 
             return $this->response->setJSON(['success' => true, 'message' => $message]);

@@ -8,8 +8,9 @@ class Menu extends BaseRestaurantController
 {
     public function menu()
     {
-        $menuCategories = [];
-        $menuItems      = [];
+        $menuCategories  = [];
+        $menuItems       = [];
+        $inventoryItems  = [];
 
         try {
             // ✅ No tenant_id filter — tenantDb IS the tenant's database
@@ -26,10 +27,18 @@ class Menu extends BaseRestaurantController
                                        ->get()
                                        ->getResult();
 
+            // Fetch active inventory items for ingredient linking
+            $inventoryItems = $this->tenantDb->table('inventory_items')
+                                            ->where('is_active', 1)
+                                            ->orderBy('name', 'ASC')
+                                            ->get()
+                                            ->getResult();
+
         } catch (\Exception $e) {
             log_message('error', 'Menu::menu error: ' . $e->getMessage());
             $menuCategories = [];
             $menuItems      = [];
+            $inventoryItems = [];
         }
 
         return $this->loadTenantView('restaurant/menu', [
@@ -40,6 +49,7 @@ class Menu extends BaseRestaurantController
             'current_user'    => $this->currentUser,
             'menu_categories' => $menuCategories,
             'menu_items'      => $menuItems,
+            'inventory_items' => $inventoryItems,
         ]);
     }
 
@@ -79,6 +89,9 @@ class Menu extends BaseRestaurantController
 
             $this->tenantDb->table('menu_items')->insert($menuData);
             $menuId = $this->tenantDb->insertId();
+
+            // Handle ingredients (optional)
+            $this->syncIngredients($menuId, $this->request->getPost('ingredients'));
 
             return $this->response->setJSON([
                 'success' => true,
@@ -142,7 +155,6 @@ class Menu extends BaseRestaurantController
     {
         $category = $this->tenantDb->table('menu_categories')
                             ->where('id', $id)
-                            ->where('tenant_id', $this->tenantId)
                             ->get()
                             ->getRow();
 
@@ -166,7 +178,6 @@ class Menu extends BaseRestaurantController
 
         $category = $this->tenantDb->table('menu_categories')
                             ->where('id', $id)
-                            ->where('tenant_id', $this->tenantId)
                             ->get()
                             ->getRow();
 
@@ -213,7 +224,6 @@ class Menu extends BaseRestaurantController
 
         $category = $this->tenantDb->table('menu_categories')
                             ->where('id', $id)
-                            ->where('tenant_id', $this->tenantId)
                             ->get()
                             ->getRow();
 
@@ -224,7 +234,6 @@ class Menu extends BaseRestaurantController
         // Guard: block deletion if items still exist under this category
         $itemCount = $this->tenantDb->table('menu_items')
                             ->where('category_id', $id)
-                            ->where('tenant_id', $this->tenantId)
                             ->countAllResults();
 
         if ($itemCount > 0) {
@@ -243,7 +252,7 @@ class Menu extends BaseRestaurantController
     }
 
     /**
-     * Fetch a single menu item via AJAX
+     * Fetch a single menu item (with its ingredients) via AJAX
      */
     public function getMenuItem($id)
     {
@@ -253,14 +262,26 @@ class Menu extends BaseRestaurantController
                                ->get()
                                ->getRow();
 
-        if ($item) {
-            return $this->response->setJSON(['success' => true, 'item' => $item]);
+        if (!$item) {
+            return $this->response->setJSON([
+                'success' => false,
+                'error'   => 'Menu item not found',
+            ])->setStatusCode(404);
         }
 
+        // Fetch linked ingredients for this item
+        $ingredients = $this->tenantDb->table('menu_item_ingredients mii')
+                                     ->select('mii.id, mii.inventory_item_id, mii.quantity, ii.name as ingredient_name, ii.unit')
+                                     ->join('inventory_items ii', 'mii.inventory_item_id = ii.id')
+                                     ->where('mii.menu_item_id', $id)
+                                     ->get()
+                                     ->getResult();
+
         return $this->response->setJSON([
-            'success' => false,
-            'error'   => 'Menu item not found',
-        ])->setStatusCode(404);
+            'success'     => true,
+            'item'        => $item,
+            'ingredients' => $ingredients,
+        ]);
     }
 
     /**
@@ -294,6 +315,10 @@ class Menu extends BaseRestaurantController
 
         try {
             $this->tenantDb->table('menu_items')->where('id', $id)->update($updateData);
+
+            // Sync ingredients: wipe and re-insert
+            $this->syncIngredients($id, $this->request->getPost('ingredients'));
+
             return $this->response->setJSON(['success' => true, 'message' => 'Menu item updated successfully']);
         } catch (\Exception $e) {
             log_message('error', 'Menu::updateMenuItem error: ' . $e->getMessage());
@@ -323,11 +348,55 @@ class Menu extends BaseRestaurantController
         }
 
         try {
+            // Delete ingredients first (no FK cascade assumed)
+            $this->tenantDb->table('menu_item_ingredients')->where('menu_item_id', $id)->delete();
             $this->tenantDb->table('menu_items')->where('id', $id)->delete();
             return $this->response->setJSON(['success' => true, 'message' => 'Menu item deleted successfully']);
         } catch (\Exception $e) {
             log_message('error', 'Menu::deleteMenuItem error: ' . $e->getMessage());
             return $this->response->setJSON(['success' => false, 'error' => $e->getMessage()])->setStatusCode(500);
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Private helpers
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Replace all ingredients for a menu item.
+     * $rawJson — the JSON string sent from the JS (array of {inventory_item_id, quantity})
+     */
+    private function syncIngredients(int $menuItemId, ?string $rawJson): void
+    {
+        // Always wipe existing rows first
+        $this->tenantDb->table('menu_item_ingredients')
+                       ->where('menu_item_id', $menuItemId)
+                       ->delete();
+
+        if (!$rawJson) {
+            return;
+        }
+
+        $ingredients = json_decode($rawJson, true);
+        if (!is_array($ingredients) || empty($ingredients)) {
+            return;
+        }
+
+        $rows = [];
+        foreach ($ingredients as $ing) {
+            $invId = (int)($ing['inventory_item_id'] ?? 0);
+            $qty   = (float)($ing['quantity'] ?? 0);
+            if ($invId > 0 && $qty > 0) {
+                $rows[] = [
+                    'menu_item_id'      => $menuItemId,
+                    'inventory_item_id' => $invId,
+                    'quantity'          => $qty,
+                ];
+            }
+        }
+
+        if (!empty($rows)) {
+            $this->tenantDb->table('menu_item_ingredients')->insertBatch($rows);
         }
     }
 }

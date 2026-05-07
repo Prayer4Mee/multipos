@@ -8,6 +8,21 @@
 const tablesCfg = window.TABLES_CONFIG;
 
 // ============================================================
+// STYLE MAP — single source of truth for status → classes
+// ============================================================
+const STATUS_STYLES = {
+    available:   { border: 'border-emerald-200', icon: 'text-emerald-500', badge: 'bg-emerald-100 text-emerald-700' },
+    occupied:    { border: 'border-amber-200',   icon: 'text-amber-500',   badge: 'bg-amber-100 text-amber-700'    },
+    reserved:    { border: 'border-red-200',     icon: 'text-red-500',     badge: 'bg-red-100 text-red-700'        },
+    cleaning:    { border: 'border-slate-200',   icon: 'text-slate-400',   badge: 'bg-slate-100 text-slate-500'    },
+    unavailable: { border: 'border-slate-200',   icon: 'text-slate-300',   badge: 'bg-slate-800 text-white'        },
+};
+
+const ALL_BORDERS = Object.values(STATUS_STYLES).map(s => s.border).join(' ');
+const ALL_ICONS   = Object.values(STATUS_STYLES).map(s => s.icon).join(' ');
+const ALL_BADGES  = Object.values(STATUS_STYLES).map(s => s.badge).join(' ');
+
+// ============================================================
 // TOAST NOTIFICATION
 // ============================================================
 function showToast(message, type = 'success') {
@@ -45,70 +60,140 @@ function showConfirm(message, onConfirm, type = 'warning') {
     overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 }
 
-// Helper — build a full URL for any tables endpoint
+// ============================================================
+// HELPERS
+// ============================================================
 function tablesUrl(path) {
     return `${tablesCfg.baseUrl}restaurant/${tablesCfg.tenantSlug}/${path}`;
 }
 
-// Helper — append CSRF token to a FormData object
 function appendCsrf(formData) {
     formData.append(tablesCfg.csrfToken, tablesCfg.csrfHash);
+}
+
+// CI4 regenerates the CSRF token after every POST response.
+// Read the fresh value from the cookie and keep tablesCfg + the hidden
+// form input in sync so the next request never sends a stale hash.
+function refreshCsrf() {
+    const name  = tablesCfg.csrfToken;
+    const match = document.cookie.split('; ').find(c => c.startsWith(name + '='));
+    if (match) {
+        const newHash = decodeURIComponent(match.split('=')[1]);
+        tablesCfg.csrfHash = newHash;
+        $('input[name="' + name + '"]').val(newHash);
+    }
+}
+
+// Build the details HTML block based on status
+function buildDetailsHtml(status, capacity, custName, resDate, resTime, orderId = '') {
+    if (status === 'reserved' && resDate && resTime) {
+        const resDateTime = new Date(`${resDate}T${resTime}`);
+        const formatted   = resDateTime.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                          + ', ' + resDateTime.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+        return `<p><i class="far fa-clock"></i> ${formatted}</p><p>Name: ${custName || 'Guest'}</p>`;
+    }
+    if (status === 'cleaning')  return `<p>ETA: 5 min</p>`;
+    if (status === 'occupied')  return `<p>Guests: ${capacity}/${capacity}</p><p>Order: #${orderId || 'N/A'}</p>`;
+    return `<p>Capacity: ${capacity}</p>`;
+}
+
+// Build a brand-new table card element
+function buildTableCard(tableId, tableNumber, capacity, location, status, custName, resDate, resTime, orderId = '') {
+    const s           = STATUS_STYLES[status] || STATUS_STYLES.unavailable;
+    const detailsHtml = buildDetailsHtml(status, capacity, custName, resDate, resTime, orderId);
+    const label       = status.charAt(0).toUpperCase() + status.slice(1);
+    const resTime24   = (resDate && resTime) ? `${resDate}T${resTime}` : '';
+
+    const div = document.createElement('div');
+    div.className = `bg-white rounded-xl border-2 ${s.border} shadow-sm cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all duration-150 select-none`;
+    div.setAttribute('data-table-id', tableId);
+    div.setAttribute('onclick', `editTable('${tableId}','${tableNumber}','${capacity}','${location}','${status}','${custName}','${resTime24}')`);
+    div.innerHTML = `
+        <div class="p-3 text-center">
+            <div class="flex items-center justify-center mb-2">
+                <i class="fas fa-table text-3xl ${s.icon}"></i>
+            </div>
+            <p class="font-bold text-slate-800 text-sm mb-1.5">Table ${tableNumber}</p>
+            <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${s.badge} whitespace-nowrap">
+                ${label}
+            </span>
+            <div class="mt-2 text-[11px] text-slate-400 leading-snug">
+                ${detailsHtml}
+            </div>
+        </div>`;
+    return div;
+}
+
+// Update an existing card in place
+function updateCardInDom(tableId, status, capacity, custName, resDate, resTime) {
+    const s    = STATUS_STYLES[status] || STATUS_STYLES.unavailable;
+    const card = $(`[data-table-id="${tableId}"]`);
+    if (!card.length) return;
+
+    const label       = status.charAt(0).toUpperCase() + status.slice(1);
+    const detailsHtml = buildDetailsHtml(status, capacity, custName, resDate, resTime);
+    const resTime24   = (resDate && resTime) ? `${resDate}T${resTime}` : '';
+
+    // Update border
+    card.removeClass(ALL_BORDERS).addClass(s.border);
+    // Update icon color
+    card.find('.fa-table').removeClass(ALL_ICONS).addClass(s.icon);
+    // Update badge
+    card.find('span.inline-block').removeClass(ALL_BADGES).addClass(s.badge).text(label);
+    // Update details
+    card.find('.mt-2').html(detailsHtml);
+
+    // Update onclick with new data
+    const loc = card.attr('onclick').match(/'([^']+)','[^']+','[^']+','([^']+)'/);
+    const location = loc ? loc[2] : '';
+    card.attr('onclick', `editTable('${tableId}','${card.find('p.font-bold').text().replace('Table ','').trim()}','${capacity}','${location}','${status}','${custName}','${resTime24}')`);
 }
 
 // ============================================================
 // INIT
 // ============================================================
 $(document).ready(function () {
-    // 1. Reset Modal for NEW tables
+    // Reset modal for NEW tables
     $('[data-bs-target="#addTableModal"]').on('click', function () {
         $('#addTableForm')[0].reset();
         $('#edit_table_id').val('');
         $('#table_number_input').val(tablesCfg.nextTableNumber);
-        $('#table_number_input').prop('disabled', false); // Enable for new tables
+        $('#table_number_input').prop('disabled', false);
         $('#reservationDate').val(tablesCfg.currentDate);
         $('#reservationTime').val(tablesCfg.currentTime);
         $('#deleteTableBtn').hide();
         $('#addTableModal .modal-title').text('Add New Table');
         $('#addTableModal .btn-primary').text('Add Table');
-
-        // Hide reservation fields for new "Available" table
         $('#reservationDetails, #reservationName').hide();
     });
 
-    // 2. Handle Status change
+    // Handle status change
     $('select[name="status"]').change(function () {
         toggleReservationFields($(this).val());
     });
 });
 
 // ============================================================
-// EDIT TABLE — populate modal with existing table data
+// EDIT TABLE
 // ============================================================
-
-// 4. Edit table function
-function editTable(id, number, capacity, location, status, custName = '', resTime = '') {
+function editTable(id, number, capacity, location, status, custName = '', resTime = '', orderId = '') {
     $('#addTableModal .modal-title').text('Edit Table ' + number);
     $('#addTableModal .btn-primary').text('Save Changes');
 
     $('#edit_table_id').val(id);
     $('#table_number_input').val(number);
-    $('#table_number_input').prop('disabled', true); // DISABLE table number when editing
+    $('#table_number_input').prop('disabled', true);
     $('input[name="capacity"]').val(capacity);
     $('select[name="location"]').val(location);
     $('select[name="status"]').val(status);
-
     $('#customerName').val(custName);
 
-    // Parse reservation time into separate date and time
     if (resTime) {
         try {
             const dateTimeObj = new Date(resTime);
-            const dateStr = dateTimeObj.toISOString().split('T')[0];
-            const timeStr = dateTimeObj.toTimeString().slice(0, 5);
-            $('#reservationDate').val(dateStr);
-            $('#reservationTime').val(timeStr);
+            $('#reservationDate').val(dateTimeObj.toISOString().split('T')[0]);
+            $('#reservationTime').val(dateTimeObj.toTimeString().slice(0, 5));
         } catch (e) {
-            // Fallback to current values if parsing fails
             $('#reservationDate').val(tablesCfg.currentDate);
             $('#reservationTime').val(tablesCfg.currentTime);
         }
@@ -125,8 +210,6 @@ function editTable(id, number, capacity, location, status, custName = '', resTim
 // ============================================================
 // TOGGLE RESERVATION FIELDS
 // ============================================================
-
-// 5. Toggle reservation fields
 function toggleReservationFields(status) {
     if (status === 'reserved') {
         $('#reservationDetails, #reservationName').slideDown();
@@ -142,37 +225,22 @@ function toggleReservationFields(status) {
 }
 
 // ============================================================
-// SAVE TABLE — add or update a table
+// SAVE TABLE — fully dynamic, no reload
 // ============================================================
-
-// 6. Save table
 function saveTable() {
     const status      = $('select[name="status"]').val();
     const tableNumber = $('#table_number_input').val();
 
-    // Validate reserved table fields
     if (status === 'reserved') {
-        if (!$('#customerName').val().trim()) {
-            showToast('Guest name is required for reserved tables', 'warning');
-            return;
-        }
-        if (!$('#reservationDate').val()) {
-            showToast('Reservation date is required', 'warning');
-            return;
-        }
-        if (!$('#reservationTime').val()) {
-            showToast('Reservation time is required', 'warning');
-            return;
-        }
+        if (!$('#customerName').val().trim()) { showToast('Guest name is required for reserved tables', 'warning'); return; }
+        if (!$('#reservationDate').val())     { showToast('Reservation date is required', 'warning'); return; }
+        if (!$('#reservationTime').val())     { showToast('Reservation time is required', 'warning'); return; }
     }
 
-    // Use FormData with the form that contains CSRF token
     const formData = new FormData($('#addTableForm')[0]);
-
-    // Ensure table_number is always included
     formData.set('table_number', tableNumber);
 
-    const saveBtn     = $('#addTableModal .btn-primary');
+    const saveBtn      = $('#addTableModal .btn-primary');
     const originalText = saveBtn.html();
     saveBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Saving...');
 
@@ -185,9 +253,34 @@ function saveTable() {
         dataType:    'json',
         success: function (response) {
             if (response.success) {
-                showToast(response.message, 'success');
                 $('#addTableModal').modal('hide');
-                location.reload();
+
+                const tableId  = $('#edit_table_id').val();
+                const capacity = $('input[name="capacity"]').val();
+                const location = $('select[name="location"]').val();
+                const custName = $('#customerName').val().trim();
+                const resDate  = $('#reservationDate').val();
+                const resTime  = $('#reservationTime').val();
+
+                if (tableId) {
+                    // ── EDIT: update existing card in place ──
+                    updateCardInDom(tableId, status, capacity, custName, resDate, resTime);
+                    showToast(response.message || 'Table updated!', 'success');
+                } else {
+                    // ── ADD: inject new card into the grid ──
+                    const newId   = response.table_id || response.id || Date.now();
+                    const newCard = buildTableCard(newId, tableNumber, capacity, location, status, custName, resDate, resTime);
+                    // Animate in
+                    newCard.style.opacity = '0';
+                    newCard.style.transform = 'scale(0.9)';
+                    document.getElementById('tables-grid').appendChild(newCard);
+                    requestAnimationFrame(() => {
+                        newCard.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
+                        newCard.style.opacity    = '1';
+                        newCard.style.transform  = 'scale(1)';
+                    });
+                    showToast(response.message || 'Table added!', 'success');
+                }
             } else {
                 showToast(typeof response.error === 'object'
                     ? Object.values(response.error).join('\n')
@@ -195,28 +288,28 @@ function saveTable() {
             }
         },
         error: function (xhr) {
-            console.error('Status:', xhr.status);
-            console.error('Response:', xhr.responseText);
             if (xhr.status === 403) {
-                showToast('Security Error: CSRF token expired. Please refresh the page and try again.', 'error');
+                showToast('Security Error: CSRF token expired. Please refresh the page.', 'error');
             } else {
-                showToast('Error: ' + (xhr.statusText || 'Something went wrong. Please try again.'), 'error');
+                showToast('Error: ' + (xhr.statusText || 'Something went wrong.'), 'error');
             }
         },
         complete: function () {
             saveBtn.prop('disabled', false).html(originalText);
+            refreshCsrf();
         }
     });
 }
 
 // ============================================================
-// DELETE TABLE
+// DELETE TABLE — dynamic removal, no reload
 // ============================================================
-
-// 7. Delete table
 function confirmDelete() {
     const tableId  = $('#edit_table_id').val();
     const tableNum = $('#table_number_input').val();
+    const capacity = $('input[name="capacity"]').val();
+    const location = $('select[name="location"]').val();
+    const status   = $('select[name="status"]').val();
 
     showConfirm(`Delete <strong>Table #${tableNum}</strong>?<br><span class="text-xs text-slate-400 mt-1 block">This action cannot be undone.</span>`, () => {
         const deleteData = new FormData();
@@ -234,29 +327,26 @@ function confirmDelete() {
             dataType:    'json',
             success: function (response) {
                 if (response.success) {
-                    location.reload();
+                    $('#addTableModal').modal('hide');
+                    window.location.reload();
                 } else {
                     showToast('Delete failed: ' + (response.error || 'Unknown error'), 'error');
                 }
             },
             error: function (xhr) {
-                console.error('Status:', xhr.status);
-                console.error('Response:', xhr.responseText);
                 if (xhr.status === 403) {
                     showToast('Security Error: Please refresh the page and try again.', 'error');
                 } else {
                     showToast('Error deleting table. Please try again.', 'error');
                 }
+            },
+            complete: function () {
+                refreshCsrf();
             }
         });
     }, 'danger');
 }
 
-// ============================================================
-// RESTORE TABLE
-// ============================================================
-
-// NEW: Restore function
 function restoreTable(tableId, tableNum) {
     showConfirm(`Restore <strong>Table #${tableNum}</strong> back to available?`, () => {
         const restoreData = new FormData();
@@ -275,14 +365,41 @@ function restoreTable(tableId, tableNum) {
             success: function (response) {
                 if (response.success) {
                     $('#restoreModal').modal('hide');
-                    showToast(response.message || 'Table restored successfully!', 'success');
-                    setTimeout(() => location.reload(true), 300);
+
+                    // Remove from restore modal (both mobile and desktop)
+                    $(`[data-deleted-table-id="${tableId}"]`).fadeOut(200, function () { $(this).remove(); });
+
+                    // Decrement the Restore Tables button badge; hide when empty
+                    const $restoreBtn = $('[data-bs-target="#restoreModal"]');
+                    const $badge      = $restoreBtn.find('.bg-amber-500');
+                    const remaining   = (parseInt($badge.text()) || 1) - 1;
+                    if (remaining <= 0) {
+                        $restoreBtn.hide();
+                    } else {
+                        $badge.text(remaining);
+                    }
+
+                    // Add restored card back to the grid as "available"
+                    const newCard = buildTableCard(tableId, tableNum, response.capacity || '?', response.location || 'indoor', 'available', '', '', '');
+                    newCard.style.opacity   = '0';
+                    newCard.style.transform = 'scale(0.9)';
+                    document.getElementById('tables-grid').appendChild(newCard);
+                    requestAnimationFrame(() => {
+                        newCard.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
+                        newCard.style.opacity    = '1';
+                        newCard.style.transform  = 'scale(1)';
+                    });
+
+                    showToast(response.message || `Table #${tableNum} restored!`, 'success');
                 } else {
                     showToast('Restore failed: ' + (response.error || 'Unknown error'), 'error');
                 }
             },
             error: function () {
                 showToast('Error restoring table. Please try again.', 'error');
+            },
+            complete: function () {
+                refreshCsrf();
             }
         });
     }, 'warning');

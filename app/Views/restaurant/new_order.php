@@ -612,7 +612,8 @@
     /* ── Notification toast ──────────────────────────── */
     .tp-toast {
         position: fixed;
-        bottom: 1.5rem;
+        top: 1.5rem; 
+        /* Where do you want to see your toast? Up or down? */
         right: 1.5rem;
         z-index: 9999;
         padding: 0.75rem 1.25rem;
@@ -628,7 +629,8 @@
     .tp-toast.success { background: #22c55e; color: #fff; }
     .tp-toast.error   { background: #e74c3c; color: #fff; }
     @keyframes toastIn {
-        from { opacity: 0; transform: translateY(1rem); }
+        from { opacity: 0; transform: translateY(-1rem); }
+        /* From above or from below on how does it show up in its slide in animation? */
         to   { opacity: 1; transform: translateY(0); }
     }
 </style>
@@ -704,9 +706,9 @@
                              data-category="<?= $item->category_id ?>"
                              data-item-id="<?= $item->id ?>"
                              data-cat-color="<?= $catColor ?>"
-                             onclick="addToOrder(<?= $item->id ?>, '<?= addslashes(esc($item->name)) ?>', <?= $item->price ?>)">
+                             onclick="addToOrder(<?= $item->id ?>, '<?= esc($item->name, 'js') ?>', <?= $item->price ?>)"
 
-                            <span class="card-qty-badge" id="badge-<?= $item->id ?>">1</span>
+                            <span class="card-qty-badge" id="badge-<?= $item->id ?>"></span>
 
                             <div class="menu-card-img">
                                 <span style="position:relative;z-index:1;font-size:2.2rem;"><?= $emoji ?></span>
@@ -784,8 +786,8 @@
             </div>
 
             <div>
-                <label>Customer Name</label>
-                <input type="text" id="customer-name" placeholder="Enter name...">
+                <label>Customer Name <span style="font-size:0.75rem; color:#94a3b8; font-weight:400;">(Optional)</span></label>
+                <input type="text" id="customer-name" placeholder="No name = Walk-in customer">
             </div>
         </div>
 

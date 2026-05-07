@@ -72,6 +72,13 @@ class Pos extends BaseRestaurantController
         // if (!$this->request->isAJAX()) {
         //     return $this->response->setJSON(['error' => 'Invalid request method'])->setStatusCode(400);
         // }
+         ini_set('display_errors', 0); // keep this off
+        error_reporting(E_ALL);
+        set_exception_handler(function(\Throwable $e) {
+            header('Content-Type: application/json');
+            echo json_encode(['debug' => $e->getMessage(), 'file' => $e->getFile(), 'line' => $e->getLine()]);
+            exit;
+        });
 
         try {
             // 데이터베이스 연결 확인
@@ -163,14 +170,15 @@ class Pos extends BaseRestaurantController
             // Inserts the order
             $this->tenantDb->table('orders')->insert($orderData);
             $orderId = $this->tenantDb->insertID();
+            log_message('info', 'ORDER inserted: ' . $orderId); // ADD
 
             // ADD THIS: Link the order to the table in the bridge table
             if (!empty($tableId)) {
                 $this->tenantDb->table('order_tables')->insert([
                     'order_id' => $orderId,
                     'table_id' => $tableId,
-                    'created_at' => date('Y-m-d H:i:s')
                 ]);
+                
             }
 
             // Add order items
@@ -178,46 +186,36 @@ class Pos extends BaseRestaurantController
             // json_decode expects a string. so we need to fix that. From:
             // $itemsArray = json_decode($items, true);
             // To:
+            // Add order items + collect inserted IDs for kitchen
             $itemsArray = is_array($items) ? $items : json_decode($items, true);
-            $tableNumber = null;
+            $insertedItemIds = [];
             if ($itemsArray) {
                 foreach ($itemsArray as $item) {
                     $itemData = [
-                        'order_id' => $orderId,
-                        'menu_item_id' => $item['id'],
-                        'item_name' => $item['name'],
-                        'unit_price' => $item['price'],
-                        'quantity' => $item['quantity'],
-                        'total_price' => round($item['price'] * $item['quantity'], 2),
+                        'order_id'       => $orderId,
+                        'menu_item_id'   => $item['id'],
+                        'item_name'      => $item['name'],
+                        'unit_price'     => $item['price'],
+                        'quantity'       => $item['quantity'],
+                        'total_price'    => round($item['price'] * $item['quantity'], 2),
                         'kitchen_status' => 'pending'
                     ];
                     $this->tenantDb->table('order_items')->insert($itemData);
+                    $insertedItemIds[] = $this->tenantDb->insertID();
                 }
+                log_message('info', 'ORDER_ITEMS inserted');
             }
 
-            // Get table number for kitchen orders (if applicable)
-            $tableNumber = null; // 1. initialize!
-            if (!empty($tableId)) {
-                $table = $this->tenantDb->table('restaurant_tables')
-                                  ->where('id', $tableId)
-                                  ->get()
-                                  ->getRow();
-                
-                $tableNumber = $table ? $table->table_number : null; // 2. Store first!
+            // Insert one kitchen_orders row per item (matches actual schema)
+            foreach ($insertedItemIds as $orderItemId) {
+                $this->tenantDb->table('kitchen_orders')->insert([
+                    'order_id'      => $orderId,
+                    'order_item_id' => $orderItemId,
+                    'status'        => 'queued',
+                    'priority'      => 0,
+                ]);
             }
-
-            // Add to kitchen orders
-            $kitchenOrderData = [
-                'order_id' => $orderId,
-                'order_number' => $orderNumber,
-                // 'order_type' => $orderType,  // Add order type for kitchen display
-                'table_number' => $tableNumber,
-                'customer_name' => $customerName,
-                'status' => 'pending',
-                'priority' => 'normal',
-                'estimated_time' => 15
-            ];
-            $this->tenantDb->table('kitchen_orders')->insert($kitchenOrderData);
+            log_message('info', 'KITCHEN_ORDERS inserted');
 
             // Update table status (Now only for Dine-in)
             if (!empty($tableId) && $orderType === 'dine_in') {
@@ -243,7 +241,7 @@ class Pos extends BaseRestaurantController
             ]);
 
         } // Inside your Controller's create-order method catch block:
-        catch (\Exception $e) {
+        catch (\Throwable $e) {
             return $this->response->setStatusCode(500)->setJSON([
                 'error' => 'Transaction failed',
                 'debug' => $e->getMessage(), // See the actual error (e.g., "Column 'X' not found")
@@ -260,7 +258,6 @@ class Pos extends BaseRestaurantController
 
         // Get menu categories
         $menuCategories = $this->tenantDb->table('menu_categories')
-                                        ->where('tenant_id', $this->tenantId)
                                         ->where('is_active', 1)
                                         ->orderBy('display_order')
                                         ->get()
@@ -270,7 +267,7 @@ class Pos extends BaseRestaurantController
         $menuItems = $this->tenantDb->table('menu_items as mi')
                                 ->select('mi.*, mc.name as category_name')
                                 ->join('menu_categories as mc', 'mi.category_id = mc.id')
-                                ->where('mi.tenant_id', $this->tenantId)
+                                // ->where('mi.tenant_id', $this->tenantId)
                                 ->where('mi.is_available', 1)
                                 ->orderBy('mc.display_order, mi.display_order')
                                 ->get()
@@ -278,35 +275,20 @@ class Pos extends BaseRestaurantController
         
         // Get tables
         $tables = $this->tenantDb->table('restaurant_tables')
-                                ->where('tenant_id', $this->tenantId)
                                 ->where('is_active', 1)
                                 ->orderBy('table_number', 'ASC')
                                 ->get()
                                 ->getResult();
-
-        // Get tables from database
-        $tables = $this->tenantDb->table('restaurant_tables')
-                                ->where('tenant_id', $this->tenantId)
-                                ->where('is_active', 1)
-                                ->orderBy('table_number', 'ASC')
-                                ->get()
-                                ->getResult();
-        
-        // Sort numerically
-        usort($tables, function($a, $b) {
-            return (int)$a->table_number - (int)$b->table_number;
-        });
         
         $data = [
-            'title' => 'New Order',
-            'page_title' => 'New Order',
-            'tenant' => $this->tenantConfig,
-            'tenant_slug' => $this->tenantId,
-            'current_user' => $this->currentUser,
-            'tables' => $tables,
-            'menu_categories' => $menuCategories, 
-            'menu_items' => $menuItems,            
-            'tables' => $tables,                   
+            'title'           => 'New Order',
+            'page_title'      => 'New Order',
+            'tenant'          => $this->tenantConfig,
+            'tenant_slug'     => $this->tenantId,
+            'current_user'    => $this->currentUser,
+            'menu_categories' => $menuCategories,
+            'menu_items'      => $menuItems,
+            'tables'          => $tables,
         ];
         
         return $this->loadTenantView('restaurant/new_order', $data);

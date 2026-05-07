@@ -89,7 +89,7 @@
     </div>
 
     <!-- ── Tables Grid ────────────────────────────────────────── -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+    <div id="tables-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
         <?php foreach ($restaurant_tables as $table): ?>
         <?php
             $status = strtolower($table->status);
@@ -127,13 +127,16 @@
             }
         ?>
         <div class="bg-white rounded-xl border-2 <?= $borderColor ?> shadow-sm cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all duration-150 select-none"
-             onclick="editTable('<?= $table->id ?>',
+            data-table-id="<?= $table->id ?>"
+            onclick="editTable('<?= $table->id ?>',
                  '<?= $table->table_number ?>',
                  '<?= $table->capacity ?>',
                  '<?= $table->location ?>',
                  '<?= $status ?>',
                  '<?= esc($table->customer_name ?? '') ?>',
-                 '<?= $table->reservation_time ?? '' ?>')">
+                 '<?= $table->reservation_time ?? '' ?>',
+                 '<?= $table->latest_order_id ?? '' ?>')">
+                 
 
             <div class="p-3 text-center">
                 <!-- Icon -->
@@ -153,7 +156,7 @@
                 <div class="mt-2 text-[11px] text-slate-400 leading-snug">
                     <?php if ($status === 'occupied'): ?>
                         <p>Guests: <?= $table->capacity ?>/<?= $table->capacity ?></p>
-                        <p>Order: #<?= $table->order_id ?? 'N/A' ?></p>
+                        <p>Order: #<?= $table->latest_order_id ?? 'N/A' ?></p>
                     <?php elseif ($status === 'reserved'): ?>
                         <?php if (!empty($table->reservation_time)): ?>
                             <p><i class="far fa-clock"></i> <?= date('M d, h:i A', strtotime($table->reservation_time)) ?></p>
@@ -264,7 +267,7 @@
                 <!-- Mobile cards -->
                 <div class="divide-y divide-slate-100 sm:hidden -mx-5">
                     <?php foreach ($deleted_tables as $delTable): ?>
-                    <div class="px-4 py-3 flex items-center gap-3">
+                    <div class="px-4 py-3 flex items-center gap-3" data-deleted-table-id="<?= $delTable->id ?>">
                         <div class="bg-slate-400 text-white w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold shrink-0">
                             <?= $delTable->table_number ?>
                         </div>
@@ -301,7 +304,7 @@
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             <?php foreach ($deleted_tables as $delTable): ?>
-                            <tr class="hover:bg-slate-50">
+                            <tr class="hover:bg-slate-50" data-deleted-table-id="<?= $delTable->id ?>">
                                 <td class="py-2.5 px-3 font-semibold text-slate-700">Table <?= $delTable->table_number ?></td>
                                 <td class="py-2.5 px-3 text-slate-500"><?= $delTable->capacity ?> seats</td>
                                 <td class="py-2.5 px-3">

@@ -16,7 +16,8 @@ class App extends BaseConfig
      *
      * E.g., http://example.com/
      */
-    public string $baseURL = '';
+    public string $baseURL = 'http://192.168.0.185:8081/';
+    
     
     // public function __construct()
     // {
@@ -32,11 +33,11 @@ class App extends BaseConfig
     // }
     // public $baseURL;
 
-    public function __construct()
-    {
-        // Use ngrok if it exists, otherwise use local
-        $this->baseURL = getenv('APP_BASEURL_NGROK') ?: getenv('APP_BASEURL_LOCAL');
-    }
+    // public function __construct()
+    // {
+    //     // Use ngrok if it exists, otherwise use local
+    //     $this->baseURL = getenv('APP_BASEURL_NGROK') ?: getenv('APP_BASEURL_LOCAL');
+    // }
     /**
      * Allowed Hostnames in the Site URL other than the hostname in the baseURL.
      * If you want to accept multiple Hostnames, set this.
@@ -176,7 +177,7 @@ class App extends BaseConfig
      * secure, the user will be redirected to a secure version of the page
      * and the HTTP Strict Transport Security (HSTS) header will be set.
      */
-    public bool $forceGlobalSecureRequests = true;
+    public bool $forceGlobalSecureRequests = false;
 
     /**
      * --------------------------------------------------------------------------

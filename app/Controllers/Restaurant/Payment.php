@@ -124,19 +124,21 @@ class Payment extends BaseRestaurantController
             // Join Xenditt here
             $payment = $this->tenantDb->table('payments')
                 ->where('order_id', $orderId)
-                ->where('status', 'paid')
+                ->where('payment_status', 'paid')
                 ->orderBy('id', 'DESC')
                 ->limit(1)
                 ->get()
                 ->getRow();
+            
+                if (!$order) {
+                return redirect()->to(base_url("restaurant/{$this->tenantId}/pos"))
+                    ->with('error', 'Order not found');
+            }  
 
             $order->xendit_ref = $payment->xendit_payment_request_id ?? null;
             $order->payment_channel = $payment->payment_channel ?? null;
             
-            if (!$order) {
-                return redirect()->to(base_url("restaurant/{$this->tenantId}/pos"))
-                    ->with('error', 'Order not found');
-            }            
+                      
             // Get Order Items
             // 주문 아이템 가져오기
             // No join needed - item_name is already in order_items

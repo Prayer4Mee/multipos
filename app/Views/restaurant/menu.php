@@ -65,6 +65,10 @@
     <!-- Menu Items Content -->
     <div id="menuTabsContent">
         <?php if (!empty($menu_categories)): ?>
+            <?php
+            // Pre-index ingredients per menu item to avoid N+1 in the view
+            // (Already loaded by controller — we just build a lookup map here)
+            ?>
             <?php foreach ($menu_categories as $index => $category): ?>
                 <div class="tab-pane <?= $index !== 0 ? 'hidden' : '' ?>"
                     id="category-<?= $category->id ?>"
@@ -90,6 +94,19 @@
                                             </div>
 
                                             <p class="text-sm text-gray-500 mb-3"><?= esc($item->description) ?></p>
+
+                                            <!-- Ingredients badge -->
+                                            <?php
+                                            $ingredientCount = 0;
+                                            if (!empty($inventory_items)) {
+                                                // We'll let the JS badge handle this; placeholder span updated on page load
+                                            }
+                                            ?>
+                                            <div class="mb-3">
+                                                <span class="ingredient-badge-<?= $item->id ?> inline-flex items-center gap-1 text-xs text-gray-400">
+                                                    <i class="fas fa-boxes"></i> <span class="badge-label">Loading ingredients...</span>
+                                                </span>
+                                            </div>
 
                                             <div class="flex justify-between items-center">
                                                 <span class="text-base font-bold text-blue-600">₱<?= number_format($item->price, 2) ?></span>
@@ -131,7 +148,7 @@
 
 <!-- Edit Menu Item Modal -->
 <div id="editItemModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
-    <div class="bg-white rounded-xl shadow-2xl w-full max-w-md">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl">
         <form id="editItemForm">
             <!-- Gradient Header -->
             <div class="bg-gradient-to-r from-indigo-600 to-blue-500 px-6 py-5 rounded-t-xl">
@@ -150,7 +167,7 @@
             </div>
 
             <!-- Body -->
-            <div class="bg-gray-50 px-6 py-5 space-y-4 max-h-[60vh] overflow-y-auto">
+            <div class="bg-gray-50 px-6 py-5 space-y-4 max-h-[65vh] overflow-y-auto">
                 <input type="hidden" name="item_id" id="editItemId">
 
                 <div>
@@ -200,6 +217,32 @@
                             <div class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-transform peer-checked:translate-x-5"></div>
                         </div>
                     </label>
+                </div>
+
+                <!-- ── Ingredients Section ── -->
+                <div>
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="text-xs font-bold text-indigo-500 uppercase tracking-widest">Ingredients</span>
+                        <div class="flex-1 h-px bg-indigo-100"></div>
+                        <span class="text-xs text-gray-400">Links to inventory for stock deduction</span>
+                    </div>
+
+                    <div id="editIngredientRows" class="space-y-2 mb-3">
+                        <!-- Rows populated by editMenuItem() -->
+                    </div>
+
+                    <?php if (!empty($inventory_items)): ?>
+                        <button type="button"
+                            onclick="addIngredientRow('editIngredientRows')"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-600 border border-indigo-300 rounded-lg hover:bg-indigo-50 transition">
+                            <i class="fas fa-plus"></i> Add Ingredient
+                        </button>
+                    <?php else: ?>
+                        <p class="text-xs text-gray-400 italic">
+                            <i class="fas fa-info-circle mr-1"></i>
+                            No inventory items found. Add items in <a href="<?= base_url("restaurant/{$tenant_slug}/inventory") ?>" class="text-blue-500 hover:underline">Inventory</a> first.
+                        </p>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -291,6 +334,7 @@
         </div>
     </div>
 </div>
+
 <!-- Edit Menu Category Modal -->
 <div id="editCategoryModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
     <div class="bg-white rounded-xl shadow-2xl w-full max-w-md">
@@ -373,6 +417,7 @@
         </div>
     </div>
 </div>
+
 <!-- Add Menu Item Modal -->
 <div id="addItemModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
     <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl">
@@ -393,7 +438,7 @@
         </div>
 
         <!-- Body -->
-        <div class="bg-gray-50 px-6 py-5 max-h-[65vh] overflow-y-auto">
+        <div class="bg-gray-50 px-6 py-5 max-h-[70vh] overflow-y-auto">
             <form id="addItemForm" class="space-y-5">
 
                 <!-- Section: Basic Info -->
@@ -481,6 +526,32 @@
                     </div>
                 </div>
 
+                <!-- Section: Ingredients -->
+                <div>
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="text-xs font-bold text-blue-500 uppercase tracking-widest">Ingredients</span>
+                        <div class="flex-1 h-px bg-blue-100"></div>
+                        <span class="text-xs text-gray-400">Optional — links to inventory</span>
+                    </div>
+
+                    <?php if (!empty($inventory_items)): ?>
+                        <div id="addIngredientRows" class="space-y-2 mb-3">
+                            <!-- Rows added dynamically -->
+                        </div>
+                        <button type="button"
+                            onclick="addIngredientRow('addIngredientRows')"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-600 border border-blue-300 rounded-lg hover:bg-blue-50 transition">
+                            <i class="fas fa-plus"></i> Add Ingredient
+                        </button>
+                    <?php else: ?>
+                        <div class="flex items-center gap-2 p-3 bg-yellow-50 border border-yellow-200 text-yellow-700 rounded-lg text-xs">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            No inventory items found. Add items in
+                            <a href="<?= base_url("restaurant/{$tenant_slug}/inventory") ?>" class="font-semibold underline ml-1">Inventory</a> first.
+                        </div>
+                    <?php endif; ?>
+                </div>
+
             </form>
         </div>
 
@@ -509,16 +580,21 @@
             addCategory:    '<?= base_url("restaurant/{$tenant_slug}/add-menu-category") ?>',
             addItem:        '<?= base_url("restaurant/{$tenant_slug}/add-menu-item") ?>',
             updateItem:     '<?= base_url("restaurant/{$tenant_slug}/update-menu-item") ?>',
-            // new
-            getCategory:     '<?= base_url("restaurant/{$tenant_slug}/get-menu-category") ?>',
-            updateCategory:  '<?= base_url("restaurant/{$tenant_slug}/update-menu-category") ?>',
-            deleteCategory:  '<?= base_url("restaurant/{$tenant_slug}/delete-menu-category") ?>',
+            getCategory:    '<?= base_url("restaurant/{$tenant_slug}/get-menu-category") ?>',
+            updateCategory: '<?= base_url("restaurant/{$tenant_slug}/update-menu-category") ?>',
+            deleteCategory: '<?= base_url("restaurant/{$tenant_slug}/delete-menu-category") ?>',
         },
         csrf: {
             token: '<?= csrf_token() ?>',
             hash:  '<?= csrf_hash() ?>'
         },
-        categories: <?= json_encode(array_map(fn($c) => ['id' => $c->id, 'name' => $c->name], $menu_categories)) ?>
+        categories: <?= json_encode(array_map(fn($c) => ['id' => $c->id, 'name' => $c->name], $menu_categories)) ?>,
+        // Inventory items for ingredient dropdowns
+        inventoryItems: <?= json_encode(array_map(fn($i) => [
+            'id'   => $i->id,
+            'name' => $i->name,
+            'unit' => $i->unit ?? 'pcs',
+        ], $inventory_items)) ?>
     };
 
     // ── Modal helpers (defined inline so onclick attributes always find them) ──
